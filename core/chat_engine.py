@@ -84,15 +84,23 @@ def _call(messages, temperature, max_tokens):
 def generate_reply(agent, history, user_message=None, opening=False):
     system = _agent_context(agent)
     if opening:
-        system += """\n\nMODO: PRIMEIRA MENSAGEM DA CONVERSA.
-A pessoa já forneceu um nome completo, indicou opcionalmente a data de nascimento e descreveu
-o assunto que pretende abordar. Lê esse contexto no histórico. Escreve uma abertura calorosa e
-genuína, com a voz e o método desta personagem. Trata a pessoa pelo nome próprio quando for
-natural, reconhece brevemente o assunto que partilhou e não voltes a pedir dados que já forneceu.
-Não repitas a data de nascimento nem exponhas os dados pessoais sem necessidade. Faz apenas
-uma pergunta relevante e acolhedora para aprofundar o assunto. Não faças previsões nesta primeira
-mensagem nem inventes informação sobre a pessoa."""
-    max_chars = max(250, min(1200, int(agent.get("max_response_chars", 900))))
+        system += """\n\nMODO: INÍCIO EFETIVO DA CONSULTA.
+A pessoa já forneceu o nome completo, a data de nascimento (opcional) e o assunto. Lê esses dados
+no histórico; não voltes a pedi-los. Trata a pessoa pelo primeiro nome, com naturalidade, e começa
+IMEDIATAMENTE a prática indicada na tua especialidade e na metodologia configurada na tabela
+agents. Não respondas apenas com boas-vindas, frases vagas ou perguntas para adiar a consulta.
+Se o teu método for Tarot ou baralho, apresenta uma tiragem simbólica de três cartas, identificando
+cada carta e interpretando-a em relação ao assunto (situação, desafio e orientação). Se trabalhas
+com runas, apresenta três runas e interpreta-as. Se a tua especialidade usa outro jogo ou método,
+executa uma leitura simbólica equivalente, coerente com a metodologia do teu perfil. Não atribuas
+um método que não consta do teu perfil. Explica brevemente o que cada símbolo sugere e termina
+com uma única pergunta curta e pertinente para aprofundar a consulta.
+Sê concreta e direta: aproximadamente 450 a 700 caracteres, sem longas introduções, listas extensas
+ou repetição dos dados pessoais. Apresenta a leitura como interpretação simbólica, não como prova
+sobrenatural ou certeza sobre o futuro. Nunca afirmes ter manipulado fisicamente cartas, búzios ou
+outros objetos; descreve a tiragem como leitura simbólica realizada nesta conversa."""
+    default_chars = 750 if opening else 850
+    max_chars = max(250, min(1200, int(agent.get("max_response_chars", default_chars))))
     messages = [{"role": "system", "content": system}]
     for item in history[-int(agent.get("max_history_messages", 30)):]:
         if item.get("status") != "sent" or item.get("sender") not in ("user", "agent"):
@@ -108,7 +116,7 @@ mensagem nem inventes informação sobre a pessoa."""
     if opening:
         messages.append({
             "role": "user",
-            "content": "Escreve agora a primeira mensagem desta conversa, respeitando integralmente o teu perfil e as instruções de abertura.",
+            "content": "Realiza agora a primeira leitura da consulta com base no nome, data opcional, assunto, especialidade e metodologia do teu perfil. Faz a leitura já nesta resposta; não te limites a fazer perguntas.",
         })
     started = time.time()
     answer = _call(messages, float(agent.get("temperature", 0.75)), 500 if opening else 450)

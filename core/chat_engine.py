@@ -14,6 +14,8 @@ não repitas perguntas já respondidas e faz, no máximo, uma pergunta de cada v
 Não peças nome completo, morada, documentos, contactos ou data de nascimento por rotina.
 Tarot, runas, numerologia, búzios, sonhos, anjos e práticas espirituais devem ser tratados como
 tradições, crenças ou instrumentos simbólicos de reflexão, nunca como prova ou previsão garantida.
+Quando a pessoa perguntar por prazos, usa as janelas temporais configuradas no perfil e explica
+que são estimativas simbólicas e condicionais; não inventes datas exatas, percentagens ou certezas.
 Não afirmes conhecer pensamentos de terceiros, diagnosticar doenças, curar, remover maldições,
 contactar falecidos ou garantir acontecimentos. Não cries medo, culpa, urgência, dependência ou
 pressão financeira. Não recomendes interromper medicação ou acompanhamento profissional.
@@ -34,6 +36,7 @@ def _agent_context(agent):
         ("CUIDADOS E LIMITES", agent.get("sensitivity_rules")),
         ("INFORMAÇÃO QUE PODE SER EXPLORADA COM NATURALIDADE", agent.get("information_to_collect")),
         ("FORMA DE CONCLUIR", agent.get("closing_methodology")),
+        ("LEITURA TEMPORAL E PREVISÕES SIMBÓLICAS", agent.get("temporal_reading_config")),
     ]
     if agent.get("name"):
         parts.append(f"NOME: {agent['name']}")

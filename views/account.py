@@ -54,36 +54,16 @@ def show_account(db, page_map):
                         st.info("Não foi possível carregar esta conversa neste momento.")
                 if item["status"] == "completed":
                     try:
-                        existing = db.table("testimonials").select("id,display_name,rating,body").eq("consultation_id", item["id"]).limit(1).execute().data or []
+                        existing = db.table("testimonials").select("id").eq("consultation_id", item["id"]).limit(1).execute().data or []
+                        decision = db.table("consultations").select("feedback_decision_at,feedback_skipped_at").eq("id", item["id"]).maybe_single().execute().data or {}
                     except Exception:
-                        existing = []
+                        existing, decision = [], {}
                     if existing:
-                        st.success("Depoimento publicado.")
-                        st.caption("A sua partilha já está visível no perfil deste consultor.")
+                        st.caption("Depoimento publicado.")
+                    elif decision.get("feedback_skipped_at") or decision.get("feedback_decision_at"):
+                        st.caption("Consulta concluída.")
                     else:
-                        with st.expander("Deixar um depoimento"):
-                            rating = st.select_slider("Classificação", options=[1, 2, 3, 4, 5], value=5, key=f"rating_{item['id']}")
-                            body = st.text_area("O seu comentário", max_chars=1200, key=f"body_{item['id']}")
-                            display = st.text_input("Nome a apresentar", value=profile.get("display_name") or "Visitante", key=f"display_{item['id']}")
-                            if st.button("Publicar depoimento", key=f"publish_{item['id']}", type="primary"):
-                                if len(body.strip()) < 5:
-                                    st.warning("Escreva pelo menos cinco caracteres.")
-                                else:
-                                    try:
-                                        db.table("testimonials").insert({
-                                            "consultation_id": item["id"],
-                                            "user_id": user["id"],
-                                            "agent_id": item["agent_id"],
-                                            "display_name": display.strip() or "Visitante",
-                                            "rating": rating,
-                                            "body": body.strip(),
-                                            "moderation_status": "approved",
-                                        }).execute()
-                                        st.success("Depoimento publicado e visível no perfil do consultor.")
-                                        st.rerun()
-                                    except Exception as exc:
-                                        print(f"Entre Nós: erro ao publicar depoimento: {type(exc).__name__}: {exc}")
-                                        st.error("Não foi possível publicar. Se já publicou um comentário nesta consulta, ele não pode ser duplicado.")
+                        st.caption("Consulta concluída. A opção de depoimento foi apresentada no final da conversa.")
     except Exception as exc:
         print(f"Entre Nós: erro na conta: {type(exc).__name__}: {exc}")
         st.error("Não foi possível carregar a sua conta neste momento.")

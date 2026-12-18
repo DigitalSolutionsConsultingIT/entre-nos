@@ -22,95 +22,158 @@ def _normalise(value):
     return str(value).strip() if value is not None else None
 
 
-@st.fragment(run_every=2)
+def _show_feedback(db, cid, agent_name):
+    st.success(f"A conversa com {agent_name} foi concluída e ficou guardada.")
+    st.subheader("Gostaria de deixar um depoimento?")
+    st.caption("A sua partilha é opcional. Se escolher saltar, não voltará a aparecer para esta consulta.")
+    with st.form(f"feedback_form_{cid}"):
+        rating = st.select_slider("Classificação", options=[1, 2, 3, 4, 5], value=5)
+        body = st.text_area("O seu comentário", max_chars=1200, placeholder="Partilhe a sua experiência…")
+        display = st.text_input("Nome a apresentar", value=(st.session_state.get("user") or {}).get("display_name") or "Visitante")
+        c1, c2 = st.columns(2)
+        with c1:
+            publish = st.form_submit_button("Publicar depoimento", type="primary", use_container_width=True)
+        with c2:
+            skip = st.form_submit_button("Saltar", use_container_width=True)
+    if publish:
+        if len((body or "").strip()) < 5:
+            st.warning("Escreva pelo menos cinco caracteres ou escolha Saltar.")
+            return
+        try:
+            db.rpc("publish_consultation_testimonial", {
+                "p_consultation_id": cid,
+                "p_rating": int(rating),
+                "p_body": body.strip(),
+                "p_display_name": (display or "Visitante").strip() or "Visitante",
+            }).execute()
+            st.session_state.pop("feedback_consultation_id", None)
+            st.success("Depoimento publicado. Já está visível no perfil do consultor e na página Depoimentos.")
+            st.rerun()
+        except Exception as exc:
+            print(f"Entre Nós: erro a publicar depoimento ({type(exc).__name__}): {exc}")
+            st.error("Não foi possível publicar o depoimento. A consulta continua guardada.")
+    if skip:
+        try:
+            db.rpc("skip_consultation_testimonial", {"p_consultation_id": cid}).execute()
+            st.session_state.pop("feedback_consultation_id", None)
+            st.info("Sem problema. A consulta ficou guardada sem depoimento.")
+            st.rerun()
+        except Exception as exc:
+            print(f"Entre Nós: erro ao registar opção Saltar ({type(exc).__name__}): {exc}")
+            st.error("Não foi possível guardar a opção. Tente novamente.")
+
+
+@st.fragment(run_every=1)
 def _live_chat(db, cid, agent, started_at):
-    """Chat em turnos: mostra mensagens, gera resposta pendente e mantém a caixa visível."""
+    """Renderiza o chat em todos os ciclos; falhas de heartbeat nunca escondem a caixa de escrita."""
+    # Heartbeat isolado: se falhar, não pode impedir a conversa de aparecer.
     try:
         db.rpc("heartbeat_consultation", {"p_consultation_id": cid}).execute()
+    except Exception as exc:
+        print(f"Entre Nós: heartbeat falhou ({type(exc).__name__}): {exc}")
+
+    try:
         consultation = (db.table("consultations").select("status")
                         .eq("id", cid).single().execute().data)
         if not consultation or consultation.get("status") != "active":
-            st.info("Esta conversa já terminou. Pode consultar o histórico na sua conta.")
+            st.info("Esta conversa já terminou. Consulte o histórico na sua conta.")
             return
-
-        messages = (db.table("messages").select("*")
-                    .eq("consultation_id", cid).order("created_at").execute().data or [])
-        elapsed = max(0, int((datetime.now(timezone.utc) - _utc(started_at)).total_seconds()))
-        st.metric("Tempo de conversa", f"{elapsed // 60:02d}:{elapsed % 60:02d}")
-
-        st.markdown("#### Conversa")
-        for message in messages:
-            if message.get("status") not in ("sent", "failed"):
-                continue
-            content = (message.get("content") or "").strip()
-            if not content:
-                continue
-            role = "assistant" if message.get("sender") == "agent" else "user"
-            with st.chat_message(role, avatar="🌿" if role == "assistant" else "🙂"):
-                st.write(content)
-
-        pending = next((m for m in reversed(messages)
-                        if m.get("sender") == "agent" and m.get("status") in ("pending", "processing")), None)
-        if pending:
-            st.info(f"{agent.get('name', 'O consultor')} está a preparar a resposta…")
-            if pending.get("status") == "pending" and pending.get("scheduled_for"):
-                due = _utc(pending["scheduled_for"])
-                if due <= datetime.now(timezone.utc):
-                    claimed = db.rpc("claim_due_agent_message", {"p_message_id": pending["id"]}).execute().data
-                    if isinstance(claimed, list):
-                        claimed = claimed[0] if claimed else None
-                    if claimed:
-                        try:
-                            history = [m for m in messages if m.get("status") == "sent"]
-                            kind = (claimed.get("metadata") or {}).get("kind")
-                            if kind == "opening":
-                                answer = (agent.get("opening_message") or
-                                          "Olá, seja bem-vindo(a). O que gostaria de partilhar comigo hoje?")
-                                generation_ms = 0
-                            else:
-                                answer, generation_ms = generate_reply(agent, history)
-                            db.rpc("complete_agent_message", {
-                                "p_message_id": pending["id"],
-                                "p_content": answer,
-                                "p_generation_ms": generation_ms,
-                            }).execute()
-                            st.rerun(scope="fragment")
-                        except Exception as exc:
-                            print(f"Entre Nós: falha a gerar/gravar resposta ({type(exc).__name__}): {exc}")
-                            db.rpc("fail_agent_message", {"p_message_id": pending["id"]}).execute()
-                            st.rerun(scope="fragment")
-
-        # A caixa permanece visível; fica temporariamente bloqueada enquanto o consultor responde.
-        with st.form(f"chat_form_{cid}", clear_on_submit=True):
-            text = st.text_area(
-                "A sua mensagem", height=105, max_chars=4000,
-                placeholder="Escreva aqui a sua mensagem…",
-                disabled=bool(pending),
-            )
-            sent = st.form_submit_button(
-                "Aguarde a resposta…" if pending else "Enviar mensagem",
-                use_container_width=True, disabled=bool(pending),
-            )
-        if sent and text and text.strip():
-            try:
-                db.rpc("enqueue_user_message", {
-                    "p_consultation_id": cid,
-                    "p_content": text.strip(),
-                    "p_delay_seconds": delay_seconds(agent),
-                }).execute()
-                st.rerun(scope="fragment")
-            except Exception as exc:
-                print(f"Entre Nós: erro ao enviar mensagem ({type(exc).__name__}): {exc}")
-                st.error("Não foi possível enviar a mensagem. Tente novamente.")
     except Exception as exc:
-        # O detalhe fica nos logs do servidor; não escondemos a causa durante o diagnóstico.
-        print(f"Entre Nós: erro no ciclo do chat ({type(exc).__name__}): {exc}")
-        st.error("Não foi possível atualizar a conversa neste momento. As mensagens já guardadas não foram apagadas.")
+        print(f"Entre Nós: estado da consulta indisponível ({type(exc).__name__}): {exc}")
+        st.warning("Não foi possível atualizar o estado neste instante. Pode continuar a escrever; as mensagens já guardadas permanecem.")
+
+    elapsed = max(0, int((datetime.now(timezone.utc) - _utc(started_at)).total_seconds()))
+    st.metric("Tempo de conversa", f"{elapsed // 60:02d}:{elapsed % 60:02d}")
+    st.markdown("#### Conversa")
+
+    messages = []
+    try:
+        messages = (db.table("messages").select("id,sender,content,status,scheduled_for,metadata,created_at")
+                    .eq("consultation_id", cid).order("created_at").execute().data or [])
+    except Exception as exc:
+        print(f"Entre Nós: leitura de mensagens falhou ({type(exc).__name__}): {exc}")
+        st.warning("Não foi possível atualizar as mensagens agora. A caixa de escrita continua disponível.")
+
+    for message in messages:
+        if message.get("status") not in ("sent", "failed"):
+            continue
+        content = (message.get("content") or "").strip()
+        if not content:
+            continue
+        role = "assistant" if message.get("sender") == "agent" else "user"
+        with st.chat_message(role, avatar="🌿" if role == "assistant" else "🙂"):
+            st.write(content)
+
+    pending = next((m for m in reversed(messages)
+                    if m.get("sender") == "agent" and m.get("status") in ("pending", "processing")), None)
+    if pending:
+        st.info(f"{agent.get('name', 'O consultor')} está a preparar uma resposta…")
+        due = _utc(pending.get("scheduled_for")) if pending.get("scheduled_for") else datetime.now(timezone.utc)
+        # Recupera também respostas que ficaram presas em processing após um rerun/reinício.
+        stale_processing = pending.get("status") == "processing" and (datetime.now(timezone.utc) - _utc(pending.get("created_at"))).total_seconds() > 45
+        if due <= datetime.now(timezone.utc) or stale_processing:
+            try:
+                claimed = db.rpc("claim_due_agent_message", {"p_message_id": pending["id"]}).execute().data
+                if isinstance(claimed, list):
+                    claimed = claimed[0] if claimed else None
+                if claimed:
+                    history = [m for m in messages if m.get("status") == "sent"]
+                    kind = (claimed.get("metadata") or {}).get("kind")
+                    if kind == "opening":
+                        answer = (agent.get("opening_message") or
+                                  f"Olá, sou {agent.get('name', 'o seu consultor')}. Seja bem-vindo(a). O que gostaria de partilhar comigo hoje?")
+                        generation_ms = 0
+                    else:
+                        answer, generation_ms = generate_reply(agent, history)
+                    db.rpc("complete_agent_message", {
+                        "p_message_id": pending["id"], "p_content": answer,
+                        "p_generation_ms": generation_ms,
+                    }).execute()
+                    st.rerun(scope="fragment")
+            except Exception as exc:
+                print(f"Entre Nós: erro ao preparar resposta ({type(exc).__name__}): {exc}")
+                try:
+                    db.rpc("fail_agent_message", {"p_message_id": pending["id"]}).execute()
+                except Exception as fail_exc:
+                    print(f"Entre Nós: não foi possível marcar resposta falhada ({type(fail_exc).__name__}): {fail_exc}")
+                st.warning("Houve uma dificuldade a preparar esta resposta. A conversa continua aberta; pode enviar outra mensagem quando a caixa ficar disponível.")
+
+    # Caixa sempre renderizada. Enquanto há resposta pendente pode escrever, mas o envio aguarda o turno.
+    with st.form(f"chat_form_{cid}", clear_on_submit=True):
+        text = st.text_area("A sua mensagem", height=110, max_chars=4000,
+                            placeholder="Escreva aqui a sua mensagem…")
+        sent = st.form_submit_button("Enviar mensagem", use_container_width=True,
+                                     disabled=bool(pending))
+    if pending:
+        st.caption("Assim que o consultor terminar a resposta, poderá enviar a próxima mensagem.")
+    if sent and text and text.strip():
+        try:
+            db.rpc("enqueue_user_message", {
+                "p_consultation_id": cid, "p_content": text.strip(),
+                "p_delay_seconds": delay_seconds(agent),
+            }).execute()
+            st.rerun(scope="fragment")
+        except Exception as exc:
+            print(f"Entre Nós: erro ao enviar mensagem ({type(exc).__name__}): {exc}")
+            st.error("Não foi possível enviar esta mensagem. A consulta continua aberta; tente novamente.")
 
 
 def show_consultation(page_map):
     st.title("A minha consulta")
     user = st.session_state.get("user") or {}
+    db = get_user_db()
+
+    feedback_cid = st.session_state.get("feedback_consultation_id")
+    if feedback_cid:
+        try:
+            row = (db.table("consultations").select("agent_id,agents(name)")
+                   .eq("id", feedback_cid).eq("user_id", user.get("id")).single().execute().data or {})
+            agent_name = (row.get("agents") or {}).get("name", "o consultor")
+        except Exception:
+            agent_name = "o consultor"
+        _show_feedback(db, feedback_cid, agent_name)
+        return
+
     if not user.get("id"):
         st.info("Entre na sua conta para iniciar uma conversa.")
         if st.button("Entrar / Criar conta", type="primary"):
@@ -124,7 +187,6 @@ def show_consultation(page_map):
             st.switch_page(page_map["Os nossos consultores"])
         return
 
-    db = get_user_db()
     try:
         consultation = (db.table("consultations")
                         .select("id,user_id,agent_id,status,started_at,planned_duration_seconds")
@@ -132,14 +194,12 @@ def show_consultation(page_map):
                         .maybe_single().execute().data)
     except Exception as exc:
         print(f"Entre Nós: erro a validar consulta ({type(exc).__name__}): {exc}")
-        st.error("Não foi possível confirmar a consulta. Atualize a página e tente novamente.")
+        st.error("Não foi possível confirmar esta consulta. Atualize a página e tente novamente.")
         return
 
     if not consultation or consultation.get("status") != "active":
-        st.info("Esta consulta já terminou. As mensagens permanecem no histórico. Para conversar novamente, escolha um consultor e inicie uma nova consulta.")
         st.session_state.consultation_id = None
-        if st.button("Escolher consultor", type="primary"):
-            st.switch_page(page_map["Os nossos consultores"])
+        st.info("Esta consulta já terminou. Pode iniciar uma nova conversa através do perfil de qualquer consultor.")
         return
 
     try:
@@ -147,10 +207,10 @@ def show_consultation(page_map):
         if isinstance(agent, list):
             agent = agent[0] if agent else None
         if not agent:
-            raise RuntimeError("A função get_consultation_agent_config não devolveu o perfil.")
+            raise RuntimeError("A função não devolveu a configuração do consultor.")
     except Exception as exc:
-        print(f"Entre Nós: erro ao carregar configuração do consultor ({type(exc).__name__}): {exc}")
-        st.error("Não foi possível carregar as configurações deste consultor. A consulta continua guardada.")
+        print(f"Entre Nós: erro ao carregar consultor ({type(exc).__name__}): {exc}")
+        st.error("Não foi possível carregar o consultor. A consulta e as mensagens continuam guardadas.")
         return
 
     photo = local_image(agent.get("image_path"))
@@ -164,11 +224,11 @@ def show_consultation(page_map):
 
     _live_chat(db, cid, agent, consultation.get("started_at"))
     st.divider()
-    if st.button("Terminar conversa", type="secondary", use_container_width=True):
+    if st.button("Terminar conversa", type="primary", use_container_width=True):
         try:
             db.rpc("close_consultation", {"p_consultation_id": cid}).execute()
             st.session_state.consultation_id = None
-            st.success("A consulta foi terminada e guardada no seu histórico.")
+            st.session_state.feedback_consultation_id = cid
             st.rerun()
         except Exception as exc:
             print(f"Entre Nós: erro ao terminar consulta ({type(exc).__name__}): {exc}")

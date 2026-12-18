@@ -1,40 +1,74 @@
-# Entre Nós 🌿
+# Entre Nós — pacote consolidado
 
-Plataforma gratuita de escuta, partilha, reflexão e bem-estar.
+Aplicação Streamlit + Supabase + Groq, com interface em português, estrutura preparada para internacionalização, catálogo de 20 personagens, consultas, histórico e depoimentos.
 
-## Stack
-- Python + Streamlit
-- Supabase Auth + PostgreSQL
-- Groq API para gerar respostas
-- GitHub + Streamlit Community Cloud
+## Conteúdo
+- `app.py`: aplicação Streamlit com navegação única em português.
+- `assets/agents/`: 20 imagens documentais aprovadas.
+- `assets/branding/logo-entre-nos.svg`: logótipo.
+- `assets/audio/`: local para colocar a sua música.
+- `database/01_schema_public.sql`: estrutura principal e funções Supabase.
+- Os prompts privados dos 20 consultores são entregues separadamente no pacote `entre_nos_sql_supabase_final.zip`; não os publique no GitHub.
+- `database/03_seed_schedules.sql`: horários iniciais editáveis.
+- `core/`: autenticação, Supabase, disponibilidade, motor Groq e agendamento.
+- `pages/`: início, catálogo, depoimentos, conta, consulta e sobre.
+- `locales/strings.json`: base para PT, EN, FR e ES.
 
-## Deploy
-1. Executa `database/schema.sql` no SQL Editor do Supabase.
-2. Em Streamlit Cloud → Manage app → Settings → Secrets, configura:
+## Instalação Supabase — ordem obrigatória
+1. No Supabase, abrir SQL Editor.
+2. Executar `database/01_schema_public.sql`.
+3. No pacote SQL separado, executar `02_seed_agents_PRIVATE.sql` (ficheiro privado; não carregar para GitHub).
+4. Executar `database/03_seed_schedules.sql`.
+5. Em Authentication → Providers, ativar Email.
+6. Confirmar que o utilizador criado recebe confirmação de email conforme a configuração pretendida.
+7. Se for usar a administração, adicionar o seu UUID à tabela `admin_users` apenas através de SQL Editor.
+
+## Streamlit Secrets
+No Streamlit Cloud → Manage app → Settings → Secrets, colocar:
 ```toml
-SUPABASE_URL = "https://PROJECT.supabase.co"
+SUPABASE_URL = "https://SEU-PROJETO.supabase.co"
 SUPABASE_ANON_KEY = "..."
 SUPABASE_SERVICE_ROLE_KEY = "..."
 GROQ_API_KEY = "..."
-GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_MODEL = "llama-3.3-70b-versatile"
 ```
-3. `SUPABASE_URL` deve ser apenas o URL base, sem `/rest/v1/`.
-4. `SUPABASE_SERVICE_ROLE_KEY` e `GROQ_API_KEY` são segredos de servidor. Nunca os publiques.
-5. O `app.py` é o ponto de entrada. As páginas estão em `views/`, não em `pages/`, para evitar que Streamlit as publique como páginas automáticas.
+`SUPABASE_URL` é apenas a URL base, sem `/rest/v1/`.
+Nunca colocar qualquer chave no GitHub. `SERVICE_ROLE` só é usada no servidor Streamlit.
 
-## Perfis e prompts
-A tabela `agents` guarda perfis públicos e `system_prompt` privado. As colunas privadas não são concedidas a `anon`/`authenticated`; o servidor Streamlit usa a service-role key para ler os prompts.
+## GitHub
+Enviar o conteúdo desta pasta para o repositório ligado ao Streamlit. O `.gitignore` exclui `database/02_seed_agents_private.sql`, `.env` e `secrets.toml`.
+Antes de fazer upload, confirmar que o ficheiro SQL privado não aparece nos ficheiros staged/commit.
 
-## Estado desta versão
-Esta é uma base de desenvolvimento, não uma aplicação pronta para utilização pública. Antes de abrir consultas:
-- Inserir os 20 perfis e prompts completos através de um processo privado.
-- Carregar as 20 imagens finais aprovadas em `assets/agents/` e associar `image_path`.
-- Implementar um worker fiável para executar respostas agendadas sem depender de refresh do browser.
-- Implementar heartbeat automático, limpeza segura de sessões abandonadas e atualização em tempo real.
-- Validar horários e exceções dentro da função transacional de reserva.
-- Rever políticas RLS, moderação de testemunhos, consentimento, privacidade e retenção.
-- Testar o fluxo com duas contas e duas sessões concorrentes.
-- Rever o modelo Groq disponível e os limites da conta antes de publicar.
+## Música
+Colocar o ficheiro de áudio de que tem direitos em:
+`assets/audio/musica_entre_nos.mp3`
+O player aparece na barra lateral. Os browsers podem bloquear autoplay; o visitante ativa a reprodução manualmente.
 
-## Nota de bem-estar
-O Entre Nós é um espaço complementar de reflexão e acolhimento. Não substitui acompanhamento médico, psicológico, jurídico ou serviços de emergência.
+## Consultas
+- Primeira mensagem do consultor: após 3 segundos.
+- Respostas seguintes: intervalo aleatório entre 50 e 150 segundos.
+- O tempo previsto é um temporizador indicativo; chegar a zero não encerra a consulta.
+- A sessão só termina quando o utilizador escolhe “Terminar consulta”.
+- A aplicação atualiza o chat a cada 2 segundos enquanto a consulta está aberta.
+
+## Segurança e privacidade
+- Palavras-passe geridas pelo Supabase Auth; nunca são guardadas na tabela `profiles`.
+- RLS limita consultas e mensagens ao respetivo utilizador.
+- A chave service-role é usada apenas pelo Python no servidor para ler os prompts e processar mensagens de sistema.
+- Os perfis são personagens fictícias/virtuais; as biografias e experiências são ficcionais. A aplicação não deve sugerir que são pessoas humanas reais nem esconder essa informação se perguntarem.
+- Não pedir nome completo ou data de nascimento por rotina. Recolher apenas o que for necessário e facultativo.
+- Depoimentos são submetidos para moderação; nenhum depoimento é pré-preenchido ou inventado.
+
+## Testes obrigatórios antes de abrir ao público
+1. Executar os três SQL na ordem indicada.
+2. Criar duas contas de teste diferentes.
+3. Verificar que cada conta só vê o seu próprio histórico e mensagens.
+4. Testar início de consulta e tentativa simultânea de ocupar o mesmo consultor.
+5. Confirmar que a consulta continua depois de o temporizador chegar a zero.
+6. Fechar consulta e confirmar libertação do consultor.
+7. Enviar depoimento, confirmar que fica pendente e aprová-lo manualmente antes de publicar.
+8. Testar uma consulta em horário ativo e fora de horário.
+9. Confirmar funcionamento de áudio com e sem interação prévia.
+
+## Limitações conhecidas desta entrega
+Esta é uma base integrada de lançamento e precisa de validação no projeto Supabase real. A limpeza de sessões abandonadas (`release_stale_sessions`) deve ser executada por tarefa agendada segura (por exemplo, Supabase Cron/Edge Function); não é executada automaticamente por Streamlit. A moderação é feita inicialmente pelo painel do Supabase. O painel de administração gráfico e recuperação de palavra-passe por email podem ser acrescentados numa iteração seguinte.

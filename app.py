@@ -1,49 +1,56 @@
 import streamlit as st
-from core.config import validate_configuration
-from core.db import get_public_client
-from core.ui import apply_theme, render_sidebar, render_home, render_footer
-from views.auth import render_auth
-from views.catalogue import render_catalogue
-from views.account import render_account
-from views.about import render_about
-from views.consultation import render_consultation
+from core.db import get_user_db, get_admin_db
+from core.ui import apply_theme, header, play_music
+from core.auth import logout
+from pages.home import show_home
+from pages.catalogue import show_catalogue
+from pages.testimonials import show_testimonials
+from pages.about import show_about
+from pages.auth import show_auth
+from pages.account import show_account
+from pages.consultation import show_consultation
 
-st.set_page_config(page_title="Entre Nós", page_icon="🌿", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Entre Nós",page_icon="🌿",layout="wide",initial_sidebar_state="expanded")
 apply_theme()
+st.session_state.setdefault("page","Início")
+st.session_state.setdefault("consultation_id",None)
 
-# Validate secrets without displaying their values.
-config_errors = validate_configuration()
-if config_errors:
-    st.error("A configuração da aplicação ainda não está completa.")
-    for item in config_errors:
-        st.write(f"• {item}")
-    st.info("No Streamlit Cloud, abre Manage app → Settings → Secrets. Confirma que SUPABASE_URL contém apenas https://<projeto>.supabase.co, sem /rest/v1/.")
+try:
+    db=get_user_db()
+    # Restore a login held by this Streamlit session.
+    if st.session_state.get("access_token") and st.session_state.get("refresh_token"):
+        db.auth.set_session(st.session_state.access_token,st.session_state.refresh_token)
+except Exception as exc:
+    st.error(str(exc))
     st.stop()
 
-db = get_public_client()
-user = st.session_state.get("user")
-
-page = render_sidebar(user)
-if st.session_state.pop("_go_catalogue", False):
-    page = "Consultores"
-if page == "Início":
-    render_home()
-    render_auth(db)
-elif page == "Consultores":
-    render_catalogue(db, authenticated=bool(user))
-elif page == "A minha conta":
+user=st.session_state.get("user")
+with st.sidebar:
+    st.image("assets/branding/logo-entre-nos.svg",use_container_width=True)
+    st.caption("Um espaço de escuta, partilha e acolhimento.")
+    st.divider()
+    nav=["Início","Os nossos consultores","Depoimentos","Sobre o Entre Nós"]
     if user:
-        render_account(db, user)
+        nav += ["A minha conta","Consulta"]
     else:
-        st.info("Entra ou cria uma conta para aceder à tua área pessoal.")
-        render_auth(db)
-elif page == "Sobre o Entre Nós":
-    render_about()
-elif page == "A minha consulta":
+        nav += ["Entrar / Criar conta"]
+    current=st.session_state.page if st.session_state.page in nav else "Início"
+    st.session_state.page=st.radio("Navegação",nav,index=nav.index(current),label_visibility="collapsed")
+    st.divider()
+    play_music()
     if user:
-        render_consultation(db, user)
-    else:
-        st.info("Inicia sessão para aceder à consulta.")
-        render_auth(db)
+        st.caption(f"Olá, {user.get('email','')}")
+        if st.button("Terminar sessão",use_container_width=True):
+            logout(); st.session_state.page="Início"; st.rerun()
 
-render_footer()
+page=st.session_state.page
+if page=="Início": show_home(db,bool(user))
+elif page=="Os nossos consultores": show_catalogue(db,bool(user))
+elif page=="Depoimentos": show_testimonials(db)
+elif page=="Sobre o Entre Nós": show_about()
+elif page=="Entrar / Criar conta": show_auth()
+elif page=="A minha conta" and user: show_account(db)
+elif page=="Consulta" and user: show_consultation(db)
+else:
+    st.info("Entre na sua conta para aceder a esta área.")
+    if st.button("Entrar"): st.session_state.page="Entrar / Criar conta"; st.rerun()

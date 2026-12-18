@@ -1,1 +1,1 @@
-Adicionar aqui o logótipo final e a imagem principal aprovada. A aplicação apresenta um espaço de substituição se não existirem ainda.
+Logótipo SVG oficial do Entre Nós. Pode ser usado na aplicação e no favicon.

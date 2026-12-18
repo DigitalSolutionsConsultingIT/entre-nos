@@ -1,6 +1,6 @@
 import streamlit as st
 from datetime import datetime, timezone
-from core.db import get_admin_db, get_user_db
+from core.db import get_user_db
 from core.chat_engine import generate_reply
 from core.response_scheduler import delay_seconds
 from core.ui import local_image
@@ -15,13 +15,12 @@ def _utc(value):
 @st.fragment(run_every=2)
 def _live_chat(db, cid, agent, planned_seconds, started_at):
     try:
-        admin = get_admin_db()
         db.rpc("heartbeat_consultation", {"p_consultation_id": cid}).execute()
         consultation = db.table("consultations").select("status").eq("id", cid).single().execute().data
         if consultation["status"] != "active":
             st.info("Esta conversa já terminou. Pode consultar o histórico na sua conta.")
             return
-        messages = admin.table("messages").select("*").eq("consultation_id", cid).order("created_at").execute().data or []
+        messages = db.table("messages").select("*").eq("consultation_id", cid).order("created_at").execute().data or []
         elapsed = (datetime.now(timezone.utc) - _utc(started_at)).total_seconds()
         remaining = max(0, int(planned_seconds - elapsed))
         st.metric("Tempo de conversa", f"{remaining // 60:02d}:{remaining % 60:02d}")
@@ -36,31 +35,27 @@ def _live_chat(db, cid, agent, planned_seconds, started_at):
                 st.caption(f"{agent['name']} está a preparar uma resposta…")
         pending = next((m for m in reversed(messages) if m["sender"] == "agent" and m["status"] == "pending"), None)
         if pending and pending.get("scheduled_for") and _utc(pending["scheduled_for"]) <= datetime.now(timezone.utc):
-            claimed = admin.table("messages").update({"status": "processing"}).eq("id", pending["id"]).eq("status", "pending").execute().data
+            claimed_result = db.rpc("claim_due_agent_message", {"p_message_id": pending["id"]}).execute()
+            claimed = claimed_result.data
+            if isinstance(claimed, list):
+                claimed = claimed[0] if claimed else None
             if claimed:
                 try:
                     history = [m for m in messages if m["status"] == "sent"]
-                    if pending.get("metadata", {}).get("kind") == "opening":
+                    if claimed.get("metadata", {}).get("kind") == "opening":
                         answer = agent.get("opening_message") or "Olá. Seja bem-vindo(a). O que gostaria de partilhar comigo hoje?"
                         generation_ms = 0
                     else:
                         answer, generation_ms = generate_reply(agent, history)
-                    admin.table("messages").update({
-                        "content": answer,
-                        "status": "sent",
-                        "sent_at": datetime.now(timezone.utc).isoformat(),
-                        "metadata": {
-                            "generation_ms": generation_ms,
-                            "delay_seconds": pending.get("metadata", {}).get("delay_seconds"),
-                        },
-                    }).eq("id", pending["id"]).execute()
+                    db.rpc("complete_agent_message", {
+                        "p_message_id": pending["id"],
+                        "p_content": answer,
+                        "p_generation_ms": generation_ms,
+                    }).execute()
                     st.rerun(scope="fragment")
-                except Exception:
-                    admin.table("messages").update({
-                        "status": "failed",
-                        "content": "Peço desculpa, tive uma dificuldade a preparar a resposta. Pode tentar enviar novamente?",
-                        "metadata": {"error": "reply_generation_failed"},
-                    }).eq("id", pending["id"]).execute()
+                except Exception as exc:
+                    print(f"Entre Nós: erro ao gerar resposta: {type(exc).__name__}: {exc}")
+                    db.rpc("fail_agent_message", {"p_message_id": pending["id"]}).execute()
                     st.rerun(scope="fragment")
         pending_exists = any(m["sender"] == "agent" and m["status"] in ("pending", "processing") for m in messages)
         if not pending_exists:
@@ -146,18 +141,15 @@ def show_consultation(page_map):
         return
 
     try:
-        admin = get_admin_db()
-        agent = (
-            admin.table("agents")
-            .select("*")
-            .eq("id", consultation["agent_id"])
-            .single()
-            .execute()
-            .data
-        )
+        result = db.rpc("get_consultation_agent_config", {
+            "p_consultation_id": cid,
+        }).execute()
+        agent = result.data
+        if isinstance(agent, list):
+            agent = agent[0] if agent else None
     except Exception as exc:
-        print(f"Entre Nós: erro a carregar o perfil privado do consultor {type(exc).__name__}: {exc}")
-        st.error("Não foi possível carregar a configuração privada deste consultor. Confirme se existe SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY) nos Secrets do Streamlit. A consulta não foi apagada.")
+        print(f"Entre Nós: erro ao carregar configuração do consultor: {type(exc).__name__}: {exc}")
+        st.error("Não foi possível carregar a configuração deste consultor. A consulta continua guardada; atualize a página ou tente novamente.")
         return
 
     if not agent:

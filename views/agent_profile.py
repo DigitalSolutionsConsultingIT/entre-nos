@@ -3,28 +3,20 @@ from core.ui import local_image
 
 
 def _go_to_chat(db, agent, page_map):
-    user = st.session_state.get("user") or {}
-    active = (db.table("consultations").select("id,agent_id")
-              .eq("user_id", user["id"]).eq("status", "active")
-              .order("started_at", desc=True).limit(1).execute().data or [])
-    if active:
-        st.session_state.consultation_id = str(active[0]["id"])
-        st.session_state.selected_agent_id = active[0]["agent_id"]
-        if active[0]["agent_id"] != agent["id"]:
-            st.warning("Já tem uma conversa ativa com outro consultor. Vamos abri-la primeiro.")
-    else:
-        result = db.rpc("start_consultation", {
-            "p_agent_id": agent["id"], "p_duration_seconds": 1200,
-        }).execute()
-        cid = result.data
-        if isinstance(cid, dict):
-            cid = cid.get("id") or cid.get("start_consultation") or cid.get("consultation_id")
-        if isinstance(cid, (list, tuple)):
-            cid = cid[0] if cid else None
-        if not cid:
-            raise RuntimeError("O Supabase não devolveu o identificador da consulta.")
-        st.session_state.consultation_id = str(cid)
-        st.session_state.selected_agent_id = agent["id"]
+    # Cada clique inicia uma consulta nova. A RPC encerra a anterior deste
+    # utilizador (sem apagar mensagens) e devolve um novo consultation_id.
+    result = db.rpc("start_consultation", {
+        "p_agent_id": agent["id"], "p_duration_seconds": 1200,
+    }).execute()
+    cid = result.data
+    if isinstance(cid, dict):
+        cid = cid.get("id") or cid.get("start_consultation") or cid.get("consultation_id")
+    if isinstance(cid, (list, tuple)):
+        cid = cid[0] if cid else None
+    if not cid:
+        raise RuntimeError("O Supabase não devolveu o identificador da nova consulta.")
+    st.session_state.consultation_id = str(cid)
+    st.session_state.selected_agent_id = agent["id"]
     st.switch_page(page_map["A minha consulta"])
 
 

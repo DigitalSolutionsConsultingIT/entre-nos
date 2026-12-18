@@ -122,3 +122,10 @@ Antes de publicar esta versão, executa `database/07_fix_single_consultation_and
 O registo desta versão usa a API administrativa do Supabase para criar a conta com `email_confirm=true`, evitando o email automático de confirmação. A conta é depois autenticada normalmente pela chave pública. Isto exige que `SUPABASE_SECRET_KEY` esteja configurada corretamente nos Secrets do Streamlit.
 
 Nota: fechar o separador do browser não permite ao Streamlit detetar o fecho no mesmo instante. A sessão abandonada é libertada quando o heartbeat deixa de chegar e o prazo de cinco minutos expira, ou na próxima tentativa de iniciar uma consulta.
+
+
+## Correção de entrada no chat (migração 08)
+
+A migração `database/08_chat_without_service_role_and_fresh_consultation.sql` remove a dependência da chave privada Supabase no fluxo do chat. As configurações privadas do consultor são devolvidas por RPC apenas quando o utilizador autenticado é dono de uma consulta ativa. A reivindicação e gravação das respostas também são feitas por RPC com validação de propriedade. Cada clique em «Iniciar conversa» encerra uma eventual consulta ativa anterior do próprio utilizador (mantendo o histórico) e cria uma nova consulta; não reabre conversas concluídas.
+
+Executar a migração 08 no SQL Editor do Supabase. O chat continua a exigir `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY` e `GROQ_MODEL`. A chave privada deixa de ser necessária para ler prompts ou processar mensagens.

@@ -85,16 +85,13 @@ def generate_reply(agent, history, user_message=None, opening=False):
     system = _agent_context(agent)
     if opening:
         system += """\n\nMODO: PRIMEIRA MENSAGEM DA CONVERSA.
-Ainda não conheces a pessoa. Escreve uma abertura calorosa e genuína, com a voz e o método
-desta personagem. Apresenta-te brevemente sem repetir a biografia do perfil. Convida a pessoa
-a contar o que a trouxe à conversa. Pede, com delicadeza e sem tom de formulário:
-1) o nome pelo qual prefere ser tratada (pode facultar o nome completo se desejar);
-2) a data de nascimento, explicando que é opcional e só será usada se for relevante para
-   a tradição/método desta personagem;
-3) o assunto ou situação que gostaria de compreender ou resolver.
-Faz estas perguntas numa única mensagem fluida, sem pressionar, sem pedir morada ou contactos.
-Não faças previsões nesta primeira mensagem nem inventes informação sobre a pessoa.
-Termina com uma pergunta acolhedora que facilite começar a partilha."""
+A pessoa já forneceu um nome completo, indicou opcionalmente a data de nascimento e descreveu
+o assunto que pretende abordar. Lê esse contexto no histórico. Escreve uma abertura calorosa e
+genuína, com a voz e o método desta personagem. Trata a pessoa pelo nome próprio quando for
+natural, reconhece brevemente o assunto que partilhou e não voltes a pedir dados que já forneceu.
+Não repitas a data de nascimento nem exponhas os dados pessoais sem necessidade. Faz apenas
+uma pergunta relevante e acolhedora para aprofundar o assunto. Não faças previsões nesta primeira
+mensagem nem inventes informação sobre a pessoa."""
     max_chars = max(250, min(1200, int(agent.get("max_response_chars", 900))))
     messages = [{"role": "system", "content": system}]
     for item in history[-int(agent.get("max_history_messages", 30)):]:

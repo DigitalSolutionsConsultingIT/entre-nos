@@ -40,3 +40,22 @@ Depois de publicar esta versão no GitHub/Streamlit, abre uma NOVA consulta para
 Se a resposta falhar, expande “Ver detalhe técnico do erro” no chat: essa informação permite
 identificar se o bloqueio está na Groq, no modelo configurado ou na gravação no Supabase.
 A migração SQL 13 continua a ser necessária apenas se ainda não tiver sido executada.
+
+
+NOVA IMPLEMENTACAO SIMPLES DO CHAT (MIGRACAO 14)
+------------------------------------------------
+A versão atual do módulo de consulta usa um fluxo síncrono: grava a mensagem do utilizador,
+usa o prompt privado da tabela agents para gerar a resposta pela Groq e grava a resposta.
+Não usa a fila pending/processing nem os RPCs de claim/complete do chat anterior.
+
+Antes de publicar esta versão, executar no Supabase SQL Editor o ficheiro:
+database/14_chat_simples_transcript.sql
+
+A migração cria consultations.transcript_text e a função segura
+append_consultation_message. Cada mensagem é gravada em messages e a transcrição integral
+é atualizada em consultations.transcript_text. A migração também preenche transcrições antigas.
+
+Depois, publicar os ficheiros desta versão no GitHub e aguardar o redeploy do Streamlit.
+A primeira abertura recolhe nome completo, data de nascimento opcional e assunto; estes dados
+são enviados como contexto ao prompt privado da consultora. Cada turno gera e grava a resposta
+antes de apresentar a conversa atualizada.

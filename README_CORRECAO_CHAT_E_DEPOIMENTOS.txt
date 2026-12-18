@@ -1,29 +1,32 @@
-ENTRE NÓS — CORREÇÃO DO CHAT E DO FLUXO DE DEPOIMENTOS
+ENTRE NÓS — PACOTE DE CORREÇÃO DO CHAT
 
-O QUE FOI ALTERADO
-1. A sala de chat mantém a caixa de escrita visível durante a preparação da resposta.
-2. O heartbeat e a leitura das mensagens são tratados separadamente: uma falha de heartbeat já não esconde o chat.
-3. Mensagens de resposta que ficaram presas em estado processing podem ser recuperadas após 45 segundos.
-4. O temporizador continua a contar desde o início da consulta.
-5. Ao terminar a consulta, aparece imediatamente a opção de publicar depoimento ou saltar.
-6. Se a pessoa saltar, a decisão fica guardada e o convite não volta a aparecer nessa consulta.
-7. A página A minha conta deixa de permitir criar depoimentos tardios.
-8. O depoimento é publicado por uma função SQL atómica e aparece nas páginas públicas.
-9. São adicionadas configurações de leitura temporal específicas para Rosalinda (Tarot), Valério (intuição simbólica) e Vesper (runas).
+O que foi corrigido nesta versão:
+1. O chat mantém a caixa de mensagem visível enquanto o consultor prepara a resposta.
+2. O consultor envia a mensagem inicial após o atraso configurado na base de dados.
+3. As respostas seguintes são geradas pela IA (Groq), usando o prompt privado de cada consultor e o histórico da conversa.
+4. A mensagem passa pelos estados pending -> processing -> sent/failed.
+5. Foi acrescentada a migração 12 para corrigir a constraint da tabela messages: os registos do Streamlit mostram que o Supabase rejeitava o estado 'processing', bloqueando a resposta inicial e as seguintes.
+6. O depoimento só é solicitado depois de clicar em “Terminar conversa”; a decisão de publicar ou saltar fica registada por consulta.
+7. Acrescentados __init__.py aos pacotes core e views para evitar problemas de resolução/importação do módulo views.
 
 INSTALAÇÃO
-1. Extrair o ZIP.
-2. Substituir os ficheiros do repositório GitHub pelo conteúdo desta pasta, mantendo app.py na raiz.
-3. No Supabase > SQL Editor, executar UMA VEZ:
-   database/11_chat_persistente_feedback_no_final_previsoes.sql
-4. Confirmar que os Secrets do Streamlit têm SUPABASE_URL, SUPABASE_ANON_KEY,
-   GROQ_API_KEY e GROQ_MODEL. A chave privada só é necessária para operações administrativas
-   de registo; o chat normal utiliza a sessão autenticada e as funções SQL.
-5. Aguardar o redeploy do Streamlit.
+A) Substitua os ficheiros do repositório GitHub pelos deste pacote, mantendo os Secrets já configurados.
+B) No Supabase > SQL Editor, execute APENAS o ficheiro:
+   database/12_fix_messages_status_chat.sql
+   As migrações anteriores 01–11 devem já estar aplicadas.
+C) Faça commit/push para o GitHub e aguarde o Streamlit terminar o redeploy.
+D) Abra uma consulta NOVA para testar (as mensagens antigas com erro ficam no histórico).
 
-NOTAS
-- Não apaga consultas, mensagens, perfis ou depoimentos antigos.
-- O temporizador é crescente e não termina automaticamente a consulta.
-- A leitura temporal é simbólica e condicional, não uma promessa de acontecimentos certos.
-- Foi validada a sintaxe Python e a integridade/extração do pacote. A execução contra a instância
-  real Supabase/Groq ainda precisa de ser confirmada após a migração.
+TESTE
+1. Iniciar sessão.
+2. Escolher um consultor disponível e iniciar consulta.
+3. Aguardar o atraso inicial configurado no perfil do consultor.
+4. Confirmar que aparece a mensagem de abertura.
+5. Enviar uma mensagem e aguardar o atraso definido para esse consultor.
+6. Confirmar a resposta gerada pela IA e enviar outra mensagem.
+7. Terminar consulta e verificar que aparece o formulário de depoimento.
+
+NOTAS IMPORTANTES
+- Não contém nem altera chaves, passwords ou Secrets.
+- O pacote foi validado por compilação dos ficheiros Python e inspeção dos SQL. Não foi possível executar uma consulta real ao teu projeto Supabase/Groq a partir deste ambiente.
+- Se o projeto GitHub tiver ficheiros diferentes dos incluídos aqui, substitui a pasta inteira do projeto para evitar misturar versões antigas e novas.

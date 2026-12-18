@@ -1,50 +1,49 @@
 import streamlit as st
-from core.auth import login, register, logout
-from core.db import get_supabase
-from core.ui import apply_theme, header
-from pages.catalogue import show_catalogue
-from pages.account import show_account
-from pages.consultation import show_consultation
+from core.config import validate_configuration
+from core.db import get_public_client
+from core.ui import apply_theme, render_sidebar, render_home, render_footer
+from views.auth import render_auth
+from views.catalogue import render_catalogue
+from views.account import render_account
+from views.about import render_about
+from views.consultation import render_consultation
 
-st.set_page_config(page_title="Entre Nós", page_icon="🌿", layout="wide")
+st.set_page_config(page_title="Entre Nós", page_icon="🌿", layout="wide", initial_sidebar_state="expanded")
 apply_theme()
-db = get_supabase()
-st.session_state.setdefault("consultation_id", None)
 
-header()
-if not st.session_state.get("user"):
-    st.markdown("### Um espaço de escuta, acolhimento e reflexão")
-    st.caption("Entre Nós reúne personagens virtuais de diferentes tradições simbólicas. As conversas são geradas por inteligência artificial.")
-    tab1, tab2 = st.tabs(["Entrar", "Criar conta"])
-    with tab1:
-        email = st.text_input("Email", key="login_email")
-        password = st.text_input("Palavra-passe", type="password", key="login_password")
-        if st.button("Entrar", use_container_width=True):
-            user = login(db, email, password)
-            if user:
-                st.session_state.user = user
-                st.rerun()
-    with tab2:
-        name = st.text_input("Nome", key="reg_name")
-        username = st.text_input("Nome de utilizador", key="reg_username")
-        email2 = st.text_input("Email", key="reg_email")
-        password2 = st.text_input("Palavra-passe", type="password", key="reg_password")
-        if st.button("Criar conta", use_container_width=True):
-            user = register(db, email2, password2, name, username)
-            if user:
-                st.success("Conta criada. Verifique o email, caso a confirmação esteja ativa.")
-    st.divider()
-    show_catalogue(db, public=True)
-else:
-    with st.sidebar:
-        st.write(f"Olá, {st.session_state.user.get('email','')}")
-        page = st.radio("Navegação", ["Consultores", "A minha conta", "Consulta"])
-        if st.button("Terminar sessão"):
-            logout(db)
-            st.rerun()
-    if page == "Consultores":
-        show_catalogue(db, public=False)
-    elif page == "A minha conta":
-        show_account(db)
+# Validate secrets without displaying their values.
+config_errors = validate_configuration()
+if config_errors:
+    st.error("A configuração da aplicação ainda não está completa.")
+    for item in config_errors:
+        st.write(f"• {item}")
+    st.info("No Streamlit Cloud, abre Manage app → Settings → Secrets. Confirma que SUPABASE_URL contém apenas https://<projeto>.supabase.co, sem /rest/v1/.")
+    st.stop()
+
+db = get_public_client()
+user = st.session_state.get("user")
+
+page = render_sidebar(user)
+if st.session_state.pop("_go_catalogue", False):
+    page = "Consultores"
+if page == "Início":
+    render_home()
+    render_auth(db)
+elif page == "Consultores":
+    render_catalogue(db, authenticated=bool(user))
+elif page == "A minha conta":
+    if user:
+        render_account(db, user)
     else:
-        show_consultation(db)
+        st.info("Entra ou cria uma conta para aceder à tua área pessoal.")
+        render_auth(db)
+elif page == "Sobre o Entre Nós":
+    render_about()
+elif page == "A minha consulta":
+    if user:
+        render_consultation(db, user)
+    else:
+        st.info("Inicia sessão para aceder à consulta.")
+        render_auth(db)
+
+render_footer()

@@ -120,9 +120,9 @@ def _live_chat(db, cid, agent, started_at):
                     history = [m for m in messages if m.get("status") == "sent"]
                     kind = (claimed.get("metadata") or {}).get("kind")
                     if kind == "opening":
-                        answer = (agent.get("opening_message") or
-                                  f"Olá, sou {agent.get('name', 'o seu consultor')}. Seja bem-vindo(a). O que gostaria de partilhar comigo hoje?")
-                        generation_ms = 0
+                        # A primeira mensagem é criada pela IA usando o prompt privado
+                        # e a personalidade específica desta personagem.
+                        answer, generation_ms = generate_reply(agent, history, opening=True)
                     else:
                         answer, generation_ms = generate_reply(agent, history)
                     db.rpc("complete_agent_message", {
@@ -136,7 +136,7 @@ def _live_chat(db, cid, agent, started_at):
                     db.rpc("fail_agent_message", {"p_message_id": pending["id"]}).execute()
                 except Exception as fail_exc:
                     print(f"Entre Nós: não foi possível marcar resposta falhada ({type(fail_exc).__name__}): {fail_exc}")
-                st.warning("Houve uma dificuldade a preparar esta resposta. A conversa continua aberta; pode enviar outra mensagem quando a caixa ficar disponível.")
+                st.warning("A resposta não ficou pronta desta vez. A conversa continua guardada; aguarde um momento e tente novamente. Se voltar a acontecer, contacte o apoio.")
 
     # Caixa sempre renderizada. Enquanto há resposta pendente pode escrever, mas o envio aguarda o turno.
     with st.form(f"chat_form_{cid}", clear_on_submit=True):

@@ -63,8 +63,20 @@ def _call(messages, temperature, max_tokens):
     return content.strip()
 
 
-def generate_reply(agent, history, user_message=None):
+def generate_reply(agent, history, user_message=None, opening=False):
     system = _agent_context(agent)
+    if opening:
+        system += """\\n\\nMODO: PRIMEIRA MENSAGEM DA CONVERSA.
+Ainda não conheces a pessoa. Escreve uma abertura calorosa e genuína, com a voz e o método
+desta personagem. Apresenta-te brevemente sem repetir a biografia do perfil. Convida a pessoa
+a contar o que a trouxe à conversa. Pede, com delicadeza e sem tom de formulário:
+1) o nome pelo qual prefere ser tratada (pode facultar o nome completo se desejar);
+2) a data de nascimento, explicando que é opcional e só será usada se for relevante para
+   a tradição/método desta personagem;
+3) o assunto ou situação que gostaria de compreender ou resolver.
+Faz estas perguntas numa única mensagem fluida, sem pressionar, sem pedir morada ou contactos.
+Não faças previsões nesta primeira mensagem nem inventes informação sobre a pessoa.
+Termina com uma pergunta acolhedora que facilite começar a partilha."""
     max_chars = max(250, min(1200, int(agent.get("max_response_chars", 900))))
     messages = [{"role": "system", "content": system}]
     for item in history[-int(agent.get("max_history_messages", 30)):]:
@@ -78,8 +90,13 @@ def generate_reply(agent, history, user_message=None):
             })
     if user_message:
         messages.append({"role": "user", "content": user_message})
+    if opening:
+        messages.append({
+            "role": "user",
+            "content": "Escreve agora a primeira mensagem desta conversa, respeitando integralmente o teu perfil e as instruções de abertura.",
+        })
     started = time.time()
-    answer = _call(messages, float(agent.get("temperature", 0.75)), 450)
+    answer = _call(messages, float(agent.get("temperature", 0.75)), 500 if opening else 450)
     if len(answer) > max_chars:
         answer = _call(messages + [
             {"role": "assistant", "content": answer},

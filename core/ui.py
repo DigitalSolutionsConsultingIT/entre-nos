@@ -6,6 +6,18 @@ import streamlit.components.v1 as components
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def local_image(image_path):
+    """Resolve an agent image stored inside the repository, safely."""
+    if not image_path:
+        return None
+    candidate = (ROOT / str(image_path).lstrip("/\\")).resolve()
+    try:
+        candidate.relative_to(ROOT.resolve())
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
+
+
 def apply_theme():
     st.markdown("""
     <style>

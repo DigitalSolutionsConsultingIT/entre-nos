@@ -1,0 +1,5 @@
+Os 20 retratos desta pasta são os ficheiros usados pelo catálogo Entre Nós.
+A associação correta entre cada consultor e a respetiva fotografia é definida
+na migração database/05_consolidacao_final.sql. Não atribua as imagens apenas
+pelo nome do ficheiro: alguns retratos foram reorganizados para corresponder
+aos nomes e ao género dos perfis.

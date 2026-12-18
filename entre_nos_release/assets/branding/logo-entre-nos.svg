@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180">
+<rect width="640" height="180" rx="28" fill="#F4F3EA"/>
+<g transform="translate(36 28)" fill="none" stroke="#3E6A50" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M66 112C66 78 78 48 104 20"/>
+<path d="M76 83C45 80 28 62 26 39C51 39 69 51 76 83Z" fill="#789B76" stroke="none"/>
+<path d="M88 58C89 31 106 12 132 8C132 35 116 53 88 58Z" fill="#A8B88A" stroke="none"/>
+<path d="M67 111C46 104 35 89 35 70C55 72 67 86 67 111Z" fill="#557E5C" stroke="none"/>
+</g>
+<text x="190" y="91" font-family="Georgia,serif" font-size="58" font-weight="600" fill="#294638">Entre Nós</text>
+<text x="194" y="128" font-family="Arial,sans-serif" font-size="19" letter-spacing="2" fill="#6C796B">ESCUTA · PARTILHA · ACOLHIMENTO</text>
+</svg>

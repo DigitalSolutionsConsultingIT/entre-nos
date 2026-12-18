@@ -1,0 +1,3 @@
+-- FICHEIRO ANTIGO DESCONTINUADO.
+-- Não executar: continha uma associação de fotografias incorreta e foi substituído.
+-- Para atualizar uma base de dados já existente, executar database/05_consolidacao_final.sql.

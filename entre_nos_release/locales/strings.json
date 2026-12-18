@@ -1,0 +1,42 @@
+{
+  "pt-PT": {
+    "home": "Início",
+    "consultants": "Os nossos consultores",
+    "testimonials": "Depoimentos",
+    "about": "Sobre o Entre Nós",
+    "account": "A minha conta",
+    "login": "Entrar",
+    "register": "Criar conta",
+    "logout": "Terminar sessão"
+  },
+  "en": {
+    "home": "Home",
+    "consultants": "Our guides",
+    "testimonials": "Testimonials",
+    "about": "About",
+    "account": "My account",
+    "login": "Sign in",
+    "register": "Create account",
+    "logout": "Sign out"
+  },
+  "fr": {
+    "home": "Accueil",
+    "consultants": "Nos accompagnants",
+    "testimonials": "Témoignages",
+    "about": "À propos",
+    "account": "Mon compte",
+    "login": "Connexion",
+    "register": "Créer un compte",
+    "logout": "Déconnexion"
+  },
+  "es": {
+    "home": "Inicio",
+    "consultants": "Consultores",
+    "testimonials": "Testimonios",
+    "about": "Sobre nosotros",
+    "account": "Mi cuenta",
+    "login": "Entrar",
+    "register": "Crear cuenta",
+    "logout": "Cerrar sesión"
+  }
+}

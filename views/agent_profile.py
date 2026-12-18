@@ -67,7 +67,7 @@ def show_agent_profile(db, page_map, logged_in):
     st.subheader(f"Depoimentos sobre {agent['name']}")
     try:
         reviews = (db.table("testimonials").select("display_name,rating,body,created_at")
-                   .eq("agent_id", agent["id"]).eq("moderation_status", "approved")
+                   .eq("agent_id", agent["id"])
                    .order("created_at", desc=True).limit(50).execute().data or [])
     except Exception:
         reviews = []

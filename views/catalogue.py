@@ -43,11 +43,34 @@ def show_catalogue(db, logged_in, page_map=None, compact=False, limit=None):
                     st.caption(" · ".join(specialties))
                 if agent.get("biography"):
                     st.write(agent["biography"])
-                if st.button("Ver perfil", key=f"profile_{agent['id']}", use_container_width=True, type="primary"):
-                    st.session_state.selected_agent_id = agent["id"]
-                    if page_map and "Perfil do consultor" in page_map:
-                        st.switch_page(page_map["Perfil do consultor"])
-                if not logged_in and not compact:
+                if logged_in:
+                    if status == "Disponível":
+                        if st.button("Iniciar conversa", key=f"start_{agent['id']}", use_container_width=True, type="primary"):
+                            try:
+                                result = db.rpc("start_consultation", {
+                                    "p_agent_id": agent["id"],
+                                    "p_duration_seconds": 1200,
+                                }).execute()
+                                consultation_id = result.data
+                                if isinstance(consultation_id, dict):
+                                    consultation_id = consultation_id.get("id") or consultation_id.get("start_consultation") or consultation_id.get("consultation_id")
+                                if isinstance(consultation_id, (list, tuple)):
+                                    consultation_id = consultation_id[0] if consultation_id else None
+                                if not consultation_id:
+                                    raise RuntimeError("A base de dados não devolveu o identificador da conversa.")
+                                st.session_state.consultation_id = str(consultation_id)
+                                st.session_state.selected_agent_id = agent["id"]
+                                if page_map and "A minha consulta" in page_map:
+                                    st.switch_page(page_map["A minha consulta"])
+                                else:
+                                    st.success("Conversa iniciada. Abra a área A minha consulta.")
+                            except Exception:
+                                st.warning("Não foi possível iniciar agora. O horário pode ter terminado ou a pessoa pode já estar noutra conversa.")
+                    elif status == "Em consulta":
+                        st.button("Em conversa neste momento", key=f"busy_{agent['id']}", disabled=True, use_container_width=True)
+                    else:
+                        st.button("Indisponível neste momento", key=f"off_{agent['id']}", disabled=True, use_container_width=True)
+                elif not compact:
                     st.caption("Entre na sua conta para iniciar uma conversa.")
     if not logged_in and not compact:
         st.info("Para iniciar uma conversa, entre na sua conta ou crie uma conta gratuita.")

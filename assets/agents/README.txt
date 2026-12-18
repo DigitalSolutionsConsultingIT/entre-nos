@@ -1,0 +1,1 @@
+Adicionar aqui as 20 fotografias individuais aprovadas. image_path na tabela agents deve apontar para o caminho relativo ou URL pública do Storage.

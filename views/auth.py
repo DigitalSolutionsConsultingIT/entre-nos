@@ -5,6 +5,7 @@ from core.auth import login, register
 def show_auth(page_map):
     st.title("A sua conta")
     st.write("Entre para continuar as suas conversas ou crie uma conta gratuita.")
+    st.caption("O registo é imediato: não enviamos email de confirmação.")
     tab1, tab2 = st.tabs(["Entrar", "Criar conta"])
     with tab1:
         email = st.text_input("Endereço de email", key="auth_email", placeholder="nome@exemplo.com")

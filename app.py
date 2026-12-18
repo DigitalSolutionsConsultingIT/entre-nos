@@ -2,13 +2,13 @@ import streamlit as st
 from core.db import get_user_db, get_admin_db
 from core.ui import apply_theme, header, play_music
 from core.auth import logout
-from pages.home import show_home
-from pages.catalogue import show_catalogue
-from pages.testimonials import show_testimonials
-from pages.about import show_about
-from pages.auth import show_auth
-from pages.account import show_account
-from pages.consultation import show_consultation
+from views.home import show_home
+from views.catalogue import show_catalogue
+from views.testimonials import show_testimonials
+from views.about import show_about
+from views.auth import show_auth
+from views.account import show_account
+from views.consultation import show_consultation
 
 st.set_page_config(page_title="Entre Nós",page_icon="🌿",layout="wide",initial_sidebar_state="expanded")
 apply_theme()

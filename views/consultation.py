@@ -1,9 +1,9 @@
 import streamlit as st
 from datetime import datetime, timezone
 from core.db import get_admin_db, get_user_db
-from core.ui import local_image
 from core.chat_engine import generate_reply
 from core.response_scheduler import delay_seconds
+from core.ui import local_image
 
 
 def _utc(value):
@@ -139,41 +139,10 @@ def show_consultation(page_map):
         return
 
     if consultation.get("status") != "active":
-        st.success("A consulta foi concluída. Obrigado por este momento de partilha.")
-        try:
-            admin = get_admin_db()
-            agent = admin.table("agents").select("id,name,image_path").eq("id", consultation["agent_id"]).single().execute().data
-            image = local_image(agent.get("image_path")) if agent else None
-            if image:
-                st.image(image, width=150)
-            if agent:
-                st.subheader(agent.get("name", "Consultor"))
-        except Exception:
-            agent = {"name": "Consultor"}
-        existing = db.table("testimonials").select("id").eq("consultation_id", cid).limit(1).execute().data or []
-        if existing:
-            st.info("Já deixou um depoimento sobre esta consulta. Obrigado!")
-        else:
-            st.subheader("Gostaria de deixar um depoimento?")
-            st.caption("É opcional. A consulta fica registada mesmo que não queira escrever nada.")
-            with st.form(f"testimonial_after_{cid}"):
-                rating = st.select_slider("Como foi a experiência?", options=[1, 2, 3, 4, 5], value=5)
-                body = st.text_area("O seu depoimento", max_chars=1200, placeholder="Partilhe apenas aquilo que desejar…")
-                display = st.text_input("Nome a apresentar", value=(user.get("email") or "Visitante").split("@")[0])
-                submitted = st.form_submit_button("Enviar depoimento", use_container_width=True)
-                if submitted:
-                    if len(body.strip()) < 5:
-                        st.warning("Se quiser publicar um depoimento, escreva pelo menos algumas palavras.")
-                    else:
-                        try:
-                            db.table("testimonials").insert({"consultation_id": cid, "user_id": user["id"], "agent_id": consultation["agent_id"], "display_name": display.strip() or "Visitante", "rating": rating, "body": body.strip(), "moderation_status": "approved"}).execute()
-                            st.success("Obrigado! O seu depoimento já está associado ao perfil do consultor e à página Depoimentos.")
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Não foi possível guardar o depoimento: {str(exc)[:200]}")
-        if st.button("Voltar aos consultores", type="primary"):
-            st.session_state.consultation_id = None
-            st.switch_page(page_map["Os nossos consultores"])
+        st.info("Esta conversa já terminou. O histórico continua disponível na sua conta.")
+        st.session_state.consultation_id = None
+        if st.button("Ver o meu histórico", type="primary"):
+            st.switch_page(page_map["A minha conta"])
         return
 
     try:
@@ -188,24 +157,21 @@ def show_consultation(page_map):
         )
     except Exception as exc:
         print(f"Entre Nós: erro a carregar o perfil privado do consultor {type(exc).__name__}: {exc}")
-        st.error("A conversa foi recuperada, mas não foi possível carregar os dados internos do consultor. Verifique a chave SUPABASE_SERVICE_ROLE_KEY nos Secrets do Streamlit.")
+        st.error("Não foi possível carregar a configuração privada deste consultor. Confirme se existe SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY) nos Secrets do Streamlit. A consulta não foi apagada.")
         return
 
     if not agent:
         st.error("Não foi possível encontrar o perfil deste consultor. A conversa e o histórico continuam guardados.")
         return
 
-    image = local_image(agent.get("image_path"))
-    if image:
-        col_photo, col_title = st.columns([1, 3], vertical_alignment="center")
-        with col_photo:
-            st.image(image, use_container_width=True)
-        with col_title:
-            st.subheader(agent.get("name", "A sua conversa"))
-            st.caption("Está aqui para o ouvir. Partilhe ao seu ritmo.")
-    else:
+    photo = local_image(agent.get("image_path"))
+    photo_col, name_col = st.columns([1, 3], vertical_alignment="center")
+    with photo_col:
+        if photo:
+            st.image(photo, use_container_width=True)
+    with name_col:
         st.subheader(agent.get("name", "A sua conversa"))
-        st.caption("Está aqui para o ouvir. Partilhe ao seu ritmo.")
+        st.caption("Um momento de conversa, escuta e reflexão.")
     _live_chat(
         db,
         cid,
@@ -217,7 +183,8 @@ def show_consultation(page_map):
     if st.button("Terminar conversa", type="secondary", use_container_width=True):
         try:
             db.rpc("close_consultation", {"p_consultation_id": cid}).execute()
-            st.rerun()
+            st.session_state.consultation_id = None
+            st.switch_page(page_map["A minha conta"])
         except Exception as exc:
             print(f"Entre Nós: erro ao terminar a conversa {type(exc).__name__}: {exc}")
             st.error("Não foi possível terminar a conversa neste momento. Tente novamente.")

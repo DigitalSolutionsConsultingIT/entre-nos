@@ -43,21 +43,12 @@ def show_catalogue(db, logged_in, page_map=None, compact=False, limit=None):
                     st.caption(" · ".join(specialties))
                 if agent.get("biography"):
                     st.write(agent["biography"])
-                if logged_in:
-                    if status == "Disponível":
-                        if st.button("Ver perfil", key=f"profile_{agent['id']}", use_container_width=True, type="primary"):
-                            st.session_state.profile_agent_id = agent["id"]
-                            if page_map and "Perfil do consultor" in page_map:
-                                st.switch_page(page_map["Perfil do consultor"])
-                    elif status == "Em consulta":
-                        st.button("Em conversa neste momento", key=f"busy_{agent['id']}", disabled=True, use_container_width=True)
-                    else:
-                        st.button("Indisponível neste momento", key=f"off_{agent['id']}", disabled=True, use_container_width=True)
-                else:
-                    if st.button("Ver perfil", key=f"profile_public_{agent['id']}", use_container_width=True):
-                        st.session_state.profile_agent_id = agent["id"]
-                        if page_map and "Perfil do consultor" in page_map:
-                            st.switch_page(page_map["Perfil do consultor"])
+                if st.button("Ver perfil", key=f"profile_{agent['id']}", use_container_width=True, type="primary"):
+                    st.session_state.selected_agent_id = agent["id"]
+                    if page_map and "Perfil do consultor" in page_map:
+                        st.switch_page(page_map["Perfil do consultor"])
+                if not logged_in and not compact:
+                    st.caption("Entre na sua conta para iniciar uma conversa.")
     if not logged_in and not compact:
         st.info("Para iniciar uma conversa, entre na sua conta ou crie uma conta gratuita.")
         if page_map and "Entrar / Criar conta" in page_map:

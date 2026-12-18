@@ -16,7 +16,7 @@ def show_testimonials(db):
     if not rows:
         st.info("Ainda não existem depoimentos publicados. As partilhas submetidas ficam pendentes até serem revistas.")
         return
-    for idx, row in enumerate(rows):
+    for row in rows:
         with st.container(border=True):
             rating = max(1, min(5, int(row.get("rating") or 5)))
             st.markdown(f"**{row.get('display_name') or 'Visitante'}**　{'★' * rating}{'☆' * (5-rating)}")
@@ -24,10 +24,6 @@ def show_testimonials(db):
             date_text = str(row.get("created_at") or "")[:10]
             st.caption(f"Partilha · {agent_name} · {date_text}")
             st.write(row.get("body") or "")
-            if row.get("agent_id"):
-                if st.button(f"Ver perfil de {agent_name}", key=f"testimonial_profile_{idx}_{row['agent_id']}"):
-                    st.session_state.profile_agent_id = row["agent_id"]
-                    st.switch_page(st.session_state.page_map["Perfil do consultor"])
             if row.get("agent_reply"):
                 st.markdown("*Uma palavra de resposta*")
                 st.write(row["agent_reply"])

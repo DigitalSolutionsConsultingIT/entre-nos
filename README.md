@@ -61,7 +61,7 @@ Em **Manage app → Settings → Secrets**, configure as quatro chaves privadas 
 ```toml
 SUPABASE_URL = "https://SEU-PROJETO.supabase.co"
 SUPABASE_ANON_KEY = "A_SUA_CHAVE_ANON_PUBLIC"
-SUPABASE_SERVICE_ROLE_KEY = "A_SUA_CHAVE_SERVICE_ROLE"
+SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY) = "A_SUA_CHAVE_SERVICE_ROLE"
 GROQ_API_KEY = "A_SUA_CHAVE_GROQ"
 GROQ_MODEL = "MODELO_GROQ_ATUAL_DA_SUA_CONTA"
 ```
@@ -110,4 +110,15 @@ O pacote foi revisto e validado localmente quanto à estrutura, imports e sintax
 - Se uma consulta já não estiver ativa, a página informa e encaminha para o histórico, em vez de ficar presa num ecrã vazio.
 - Foi substituído o retrato incorreto de Pai Benedito das Almas por um retrato masculino coerente com o perfil.
 
-Esta correção é de código e ficheiros estáticos. **Não é necessário executar novamente o SQL**. Mantêm-se necessários os Secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY` e `GROQ_MODEL`.
+Esta correção é de código e ficheiros estáticos. **Não é necessário executar novamente o SQL**. Mantêm-se necessários os Secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY)`, `GROQ_API_KEY` e `GROQ_MODEL`.
+
+
+## Correção de consultas únicas e registo sem email de confirmação
+
+Esta versão aceita `SUPABASE_SECRET_KEY` (chave privada atual do Supabase) ou a variável antiga `SUPABASE_SERVICE_ROLE_KEY`. A chave privada é usada apenas no servidor para carregar prompts privados e criar utilizadores já confirmados. Nunca a coloques no código nem no browser.
+
+Antes de publicar esta versão, executa `database/07_fix_single_consultation_and_start.sql` no SQL Editor do Supabase. A função `start_consultation` passa a recuperar a consulta ativa do mesmo consultor, impedir consultas paralelas e libertar sessões abandonadas após cinco minutos. Consultas concluídas continuam apenas no histórico e nunca são reabertas automaticamente.
+
+O registo desta versão usa a API administrativa do Supabase para criar a conta com `email_confirm=true`, evitando o email automático de confirmação. A conta é depois autenticada normalmente pela chave pública. Isto exige que `SUPABASE_SECRET_KEY` esteja configurada corretamente nos Secrets do Streamlit.
+
+Nota: fechar o separador do browser não permite ao Streamlit detetar o fecho no mesmo instante. A sessão abandonada é libertada quando o heartbeat deixa de chegar e o prazo de cinco minutos expira, ou na próxima tentativa de iniciar uma consulta.

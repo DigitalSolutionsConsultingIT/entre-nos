@@ -47,3 +47,10 @@ Este ZIP inclui os SQLs de esquema e migração existentes na pasta `database`. 
 ## Segurança
 
 A palavra-passe nunca é guardada numa tabela própria; fica exclusivamente no Supabase Auth. A chave privada só é utilizada no servidor Streamlit. Se uma palavra-passe real apareceu numa captura de ecrã partilhada, altere-a.
+
+
+V9 — PERSONALIDADE, ACOMPANHAMENTO E HORÁRIOS
+1. Executar database/15_consultores_personalidade_horarios_v9.sql no Supabase SQL Editor.
+2. Substituir o projeto pelo conteúdo deste ZIP no GitHub e aguardar o redeploy.
+3. A migração atualiza apenas os 20 perfis identificados por slug e os respetivos horários semanais. Não apaga utilizadores, consultas, mensagens, depoimentos ou exceções de disponibilidade.
+4. Os horários são blocos escalonados em Europe/Lisbon, sete dias por semana. A disponibilidade continua dependente de o consultor não estar ocupado numa consulta.

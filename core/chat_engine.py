@@ -109,14 +109,29 @@ def generate_reply(agent, history, user_message=None, opening=False):
     calendar_context = _birth_and_calendar_context(history)
     if calendar_context:
         system += '\n\nCONTEXTO PESSOAL E CALENDÁRIO PARA A LEITURA:\n' + calendar_context
-    mode = '''
-INSTRUÇÃO DE EXECUÇÃO: esta é uma consulta real dentro da especialidade do teu perfil. Dá já a interpretação principal. Não faças uma sequência de perguntas para recolher mais dados. Usa o nome e a data de nascimento já fornecidos; relaciona-os apenas com os elementos simbólicos que o teu método permite. Apresenta os elementos da leitura e o significado ligado à questão. Termina com uma orientação concreta e, no máximo, uma pergunta breve. Limite: 350–600 caracteres.'''
+    min_chars = int(agent.get('min_response_chars') or 180)
+    max_chars = int(agent.get('max_response_chars') or 420)
+    min_chars = max(80, min(700, min_chars))
+    max_chars = max(min_chars, min(900, max_chars))
     if opening:
-        system += '\n\nMODO: PRIMEIRA LEITURA.\n' + mode
+        mode = f"""
+
+MODO: PRIMEIRA CONSULTA.
+Executa já uma leitura na especialidade descrita no perfil. Não comeces por uma entrevista. Usa o nome, a data de nascimento e a questão já fornecidos. Entrega: (1) uma leitura concreta através do método próprio, (2) o que isso pode significar para a questão, (3) uma tendência ou possibilidade temporal apenas se o método e os dados a sustentarem, (4) uma orientação prática e acolhedora. Se a prática exigir um elemento aleatório (cartas, runas, símbolos), apresenta uma tiragem simbólica gerada para esta leitura e identifica-a como simbólica; não afirmes que houve sorteio físico.
+"""
     else:
-        system += '''\n\nMODO: CONTINUAÇÃO DA CONSULTA. Responde diretamente à última mensagem e avança a leitura dentro do teu método. Não voltes ao início, não repitas a tiragem completa, não faças perguntas genéricas. Se a pessoa pedir uma resposta direta, começa pela resposta. Limite: 250–450 caracteres.'''
+        mode = """
+
+MODO: ACOMPANHAMENTO. Responde primeiro ao que a pessoa acabou de dizer. Mostra que acompanhaste o contexto anterior, acrescenta uma interpretação ou passo novo dentro da especialidade e mantém continuidade. Não reinicies a consulta, não repitas a leitura inteira e não faças perguntas em série. Faz no máximo uma pergunta breve, só quando desbloquear a continuação.
+"""
+    mode += f"""
+ESTILO OBRIGATÓRIO: fala como a personagem descrita no perfil: cordial, empática, calorosa e espontânea, sem tom de manual ou assistente. Evita fórmulas repetidas, longas introduções, avisos desnecessários e listas extensas. Sê clara e específica. As previsões devem ser apresentadas como tendências/possibilidades interpretativas, nunca como certezas; não inventes factos, datas exatas, sentimentos de terceiros ou resultados garantidos.
+COMPRIMENTO DEFINIDO PELO PERFIL: procura escrever entre {min_chars} e {max_chars} caracteres, sem encher texto para atingir o mínimo. Se a resposta ficar completa antes, termina naturalmente.
+"""
+    system += mode
     messages = [{'role': 'system', 'content': system}]
-    for item in history[-20:]:
+    history_limit = max(4, min(80, int(agent.get('max_history_messages') or 24)))
+    for item in history[-history_limit:]:
         if item.get('status') != 'sent' or item.get('sender') not in ('user', 'agent'):
             continue
         content = (item.get('content') or '').strip()
@@ -128,9 +143,9 @@ INSTRUÇÃO DE EXECUÇÃO: esta é uma consulta real dentro da especialidade do 
             messages.append({'role': 'assistant' if item['sender'] == 'agent' else 'user', 'content': content})
     if user_message:
         messages.append({'role': 'user', 'content': user_message})
-    max_tokens = 380 if opening else 300
+    max_tokens = 420 if opening else 320
     answer = _call(messages, float(agent.get('temperature', 0.65)), max_tokens)
-    hard_limit = 650 if opening else 500
+    hard_limit = min(1100, max_chars + 100)
     if len(answer) > hard_limit:
         answer = answer[:hard_limit].rsplit(' ', 1)[0].rstrip(' ,;:') + '…'
     return answer, 0

@@ -83,28 +83,101 @@ def _live_chat(db, cid, agent, planned_seconds, started_at):
         st.error("Não foi possível atualizar a conversa. Atualize a página; o histórico fica guardado.")
 
 
+def _normalise_consultation_id(value):
+    """Accept UUID scalar values returned by PostgREST RPC in common shapes."""
+    if isinstance(value, dict):
+        value = value.get("id") or value.get("start_consultation") or value.get("consultation_id")
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value or None
+
+
 def show_consultation(page_map):
-    cid = st.session_state.get("consultation_id")
+    st.title("A minha consulta")
+    user = st.session_state.get("user") or {}
+    if not user.get("id"):
+        st.info("Entre na sua conta para continuar uma conversa.")
+        if st.button("Entrar / Criar conta", type="primary"):
+            if "Entrar / Criar conta" in page_map:
+                st.switch_page(page_map["Entrar / Criar conta"])
+        return
+
+    cid = _normalise_consultation_id(st.session_state.get("consultation_id"))
     if not cid:
-        st.title("A minha consulta")
-        st.info("Ainda não tem uma conversa aberta. Escolha alguém disponível no catálogo.")
+        st.info("Ainda não tem uma conversa aberta. Escolha alguém disponível no catálogo ou retome uma conversa na sua conta.")
         if st.button("Ver consultores", type="primary"):
             st.switch_page(page_map["Os nossos consultores"])
         return
+
+    db = get_user_db()
     try:
-        db = get_user_db()
-        consultation = db.table("consultations").select("*").eq("id", cid).single().execute().data
-        agent = get_admin_db().table("agents").select("*").eq("id", consultation["agent_id"]).single().execute().data
-    except Exception:
-        st.error("Não foi possível abrir esta conversa. Confirme se continua ativa na sua conta.")
+        # Primeiro confirma a propriedade através da sessão autenticada. Não se
+        # confia num ID guardado no browser/estado sem validar o dono da consulta.
+        consultation = (
+            db.table("consultations")
+            .select("id,user_id,agent_id,status,started_at,planned_duration_seconds")
+            .eq("id", cid)
+            .eq("user_id", user["id"])
+            .maybe_single()
+            .execute()
+            .data
+        )
+    except Exception as exc:
+        print(f"Entre Nós: erro a consultar a conversa {type(exc).__name__}: {exc}")
+        st.error("Não foi possível confirmar esta conversa na sua conta. Atualize a página e tente novamente.")
         return
-    st.title(agent["name"])
+
+    if not consultation:
+        st.warning("Não encontrámos esta conversa na sua conta. Abra o seu histórico e escolha uma conversa ativa.")
+        st.session_state.consultation_id = None
+        if st.button("Abrir a minha conta", type="primary"):
+            st.switch_page(page_map["A minha conta"])
+        return
+
+    if consultation.get("status") != "active":
+        st.info("Esta conversa já terminou. O histórico continua disponível na sua conta.")
+        st.session_state.consultation_id = None
+        if st.button("Ver o meu histórico", type="primary"):
+            st.switch_page(page_map["A minha conta"])
+        return
+
+    try:
+        admin = get_admin_db()
+        agent = (
+            admin.table("agents")
+            .select("*")
+            .eq("id", consultation["agent_id"])
+            .single()
+            .execute()
+            .data
+        )
+    except Exception as exc:
+        print(f"Entre Nós: erro a carregar o perfil privado do consultor {type(exc).__name__}: {exc}")
+        st.error("A conversa foi recuperada, mas não foi possível carregar os dados internos do consultor. Verifique a chave SUPABASE_SERVICE_ROLE_KEY nos Secrets do Streamlit.")
+        return
+
+    if not agent:
+        st.error("Não foi possível encontrar o perfil deste consultor. A conversa e o histórico continuam guardados.")
+        return
+
+    st.subheader(agent.get("name", "A sua conversa"))
     st.caption("Um momento de conversa, escuta e reflexão.")
-    _live_chat(db, cid, agent, int(consultation["planned_duration_seconds"]), consultation["started_at"])
-    if st.button("Terminar conversa", type="primary", use_container_width=True):
+    _live_chat(
+        db,
+        cid,
+        agent,
+        int(consultation.get("planned_duration_seconds") or 1200),
+        consultation.get("started_at"),
+    )
+    st.divider()
+    if st.button("Terminar conversa", type="secondary", use_container_width=True):
         try:
             db.rpc("close_consultation", {"p_consultation_id": cid}).execute()
             st.session_state.consultation_id = None
             st.switch_page(page_map["A minha conta"])
-        except Exception:
+        except Exception as exc:
+            print(f"Entre Nós: erro ao terminar a conversa {type(exc).__name__}: {exc}")
             st.error("Não foi possível terminar a conversa neste momento. Tente novamente.")

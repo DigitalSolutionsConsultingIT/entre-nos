@@ -51,7 +51,14 @@ def show_catalogue(db, logged_in, page_map=None, compact=False, limit=None):
                                     "p_agent_id": agent["id"],
                                     "p_duration_seconds": 1200,
                                 }).execute()
-                                st.session_state.consultation_id = result.data
+                                consultation_id = result.data
+                                if isinstance(consultation_id, dict):
+                                    consultation_id = consultation_id.get("id") or consultation_id.get("start_consultation") or consultation_id.get("consultation_id")
+                                if isinstance(consultation_id, (list, tuple)):
+                                    consultation_id = consultation_id[0] if consultation_id else None
+                                if not consultation_id:
+                                    raise RuntimeError("A base de dados não devolveu o identificador da conversa.")
+                                st.session_state.consultation_id = str(consultation_id)
                                 st.session_state.selected_agent_id = agent["id"]
                                 if page_map and "A minha consulta" in page_map:
                                     st.switch_page(page_map["A minha consulta"])

@@ -28,7 +28,8 @@ def show_account(db, page_map):
                 st.caption(f"{item['started_at']} · {item['status']}")
                 if item["status"] == "active":
                     if st.button("Retomar conversa", key=f"resume_{item['id']}", use_container_width=True):
-                        st.session_state.consultation_id = item["id"]
+                        st.session_state.consultation_id = str(item["id"])
+                        st.session_state.selected_agent_id = item["agent_id"]
                         st.switch_page(page_map["A minha consulta"])
                 with st.expander("Ver histórico da conversa"):
                     try:

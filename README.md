@@ -101,3 +101,13 @@ As palavras-passe são geridas exclusivamente pelo Supabase Auth. A chave servic
 ## Limitação de validação
 
 O pacote foi revisto e validado localmente quanto à estrutura, imports e sintaxe Python. Não é possível confirmar o login, as permissões RLS, a disponibilidade real nem as respostas Groq sem executar os ficheiros SQL e testar com as credenciais do projeto Supabase/Groq do proprietário.
+
+## Correção v3 — abertura e retoma de conversas
+
+- A página de conversa valida o identificador e confirma que a consulta pertence ao utilizador autenticado antes de a abrir.
+- A leitura da consulta foi separada do carregamento do perfil privado do consultor, para tornar o diagnóstico claro quando falta a chave de serviço.
+- O botão de início normaliza o identificador devolvido pelo RPC; a opção de retoma também repõe o consultor selecionado.
+- Se uma consulta já não estiver ativa, a página informa e encaminha para o histórico, em vez de ficar presa num ecrã vazio.
+- Foi substituído o retrato incorreto de Pai Benedito das Almas por um retrato masculino coerente com o perfil.
+
+Esta correção é de código e ficheiros estáticos. **Não é necessário executar novamente o SQL**. Mantêm-se necessários os Secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY` e `GROQ_MODEL`.

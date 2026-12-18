@@ -56,6 +56,5 @@ append_consultation_message. Cada mensagem é gravada em messages e a transcriç
 é atualizada em consultations.transcript_text. A migração também preenche transcrições antigas.
 
 Depois, publicar os ficheiros desta versão no GitHub e aguardar o redeploy do Streamlit.
-A primeira abertura recolhe nome completo, data de nascimento opcional e assunto; estes dados
-são enviados como contexto ao prompt privado da consultora. Cada turno gera e grava a resposta
+A primeira abertura recolhe nome completo, data de nascimento opcional (campo de texto livre, sem calendário nem formato imposto) e assunto; estes dados são enviados como contexto ao prompt privado da consultora. Cada turno gera e grava a resposta
 antes de apresentar a conversa atualizada.

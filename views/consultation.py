@@ -134,14 +134,14 @@ def show_consultation(page_map):
         st.caption('Estes dados ajudam a consultora a adaptar a conversa. A data de nascimento é opcional.')
         with st.form(f'initial_context_{cid}'):
             full_name = st.text_input('Nome completo')
-            dob = st.date_input('Data de nascimento (opcional)', value=None, format='DD/MM/YYYY')
+            dob = st.text_input('Data de nascimento (opcional)')
             topic = st.text_area('Sobre o que gostaria de conversar?', placeholder='Conte brevemente o que a trouxe aqui…')
             begin = st.form_submit_button('Começar conversa', type='primary', use_container_width=True)
         if begin:
             if not full_name.strip() or not topic.strip():
                 st.warning('Indique o seu nome e o assunto que gostaria de abordar.')
                 return
-            context = f'DADOS INICIAIS PARTILHADOS PELA PESSOA\nNome completo: {full_name.strip()}\nData de nascimento: {dob.strftime("%d/%m/%Y") if dob else "Não indicada"}\nAssunto: {topic.strip()}'
+            context = f'DADOS INICIAIS PARTILHADOS PELA PESSOA\nNome completo: {full_name.strip()}\nData de nascimento: {dob.strip() if dob.strip() else "Não indicada"}\nAssunto: {topic.strip()}'
             try:
                 _rpc_append(db, cid, 'user', context, {'kind': 'initial_context'})
                 messages = _load_messages(db, cid)

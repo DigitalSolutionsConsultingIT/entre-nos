@@ -1,6 +1,6 @@
 import streamlit as st
-from core.db import get_user_db, get_admin_db
-from core.ui import apply_theme, header, play_music
+from core.db import get_user_db
+from core.ui import apply_theme, play_music
 from core.auth import logout
 from views.home import show_home
 from views.catalogue import show_catalogue
@@ -10,47 +10,56 @@ from views.auth import show_auth
 from views.account import show_account
 from views.consultation import show_consultation
 
-st.set_page_config(page_title="Entre Nós",page_icon="🌿",layout="wide",initial_sidebar_state="expanded")
+st.set_page_config(
+    page_title="Entre Nós | Escuta, partilha e acolhimento",
+    page_icon="🌿",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 apply_theme()
-st.session_state.setdefault("page","Início")
-st.session_state.setdefault("consultation_id",None)
+st.session_state.setdefault("consultation_id", None)
 
 try:
-    db=get_user_db()
-    # Restore a login held by this Streamlit session.
+    db = get_user_db()
     if st.session_state.get("access_token") and st.session_state.get("refresh_token"):
-        db.auth.set_session(st.session_state.access_token,st.session_state.refresh_token)
+        try:
+            db.auth.set_session(st.session_state.access_token, st.session_state.refresh_token)
+        except Exception:
+            for key in ("user", "access_token", "refresh_token", "consultation_id"):
+                st.session_state.pop(key, None)
+            st.session_state.pop("user_db", None)
+            st.rerun()
 except Exception as exc:
-    st.error(str(exc))
+    st.error("Não foi possível estabelecer ligação à base de dados. Confirme as configurações privadas do Streamlit.")
     st.stop()
 
-user=st.session_state.get("user")
+user = st.session_state.get("user")
+
+# A navegação explícita substitui também qualquer antiga pasta pages/ que ainda
+# possa existir no repositório GitHub. Assim, os nomes técnicos não aparecem.
+page_map = {}
+page_map["Início"] = st.Page(lambda: show_home(db, bool(user), page_map), title="Início", icon="🏡", url_path="inicio", default=True)
+page_map["Os nossos consultores"] = st.Page(lambda: show_catalogue(db, bool(user), page_map=page_map), title="Os nossos consultores", icon="🌿", url_path="consultores")
+page_map["Depoimentos"] = st.Page(lambda: show_testimonials(db), title="Depoimentos", icon="💬", url_path="depoimentos")
+page_map["Sobre o Entre Nós"] = st.Page(show_about, title="Sobre o Entre Nós", icon="🤍", url_path="sobre")
+if user:
+    page_map["A minha conta"] = st.Page(lambda: show_account(db, page_map), title="A minha conta", icon="👤", url_path="conta")
+    page_map["A minha consulta"] = st.Page(lambda: show_consultation(page_map), title="A minha consulta", icon="🕊️", url_path="consulta")
+else:
+    page_map["Entrar / Criar conta"] = st.Page(lambda: show_auth(page_map), title="Entrar / Criar conta", icon="🔑", url_path="entrar")
+
+selected_page = st.navigation(list(page_map.values()), position="sidebar")
 with st.sidebar:
-    st.image("assets/branding/logo-entre-nos.svg",use_container_width=True)
-    st.caption("Um espaço de escuta, partilha e acolhimento.")
     st.divider()
-    nav=["Início","Os nossos consultores","Depoimentos","Sobre o Entre Nós"]
-    if user:
-        nav += ["A minha conta","Consulta"]
-    else:
-        nav += ["Entrar / Criar conta"]
-    current=st.session_state.page if st.session_state.page in nav else "Início"
-    st.session_state.page=st.radio("Navegação",nav,index=nav.index(current),label_visibility="collapsed")
+    st.image("assets/branding/logo-entre-nos.svg", use_container_width=True)
+    st.caption("Um espaço de escuta, partilha e acolhimento.")
     st.divider()
     play_music()
     if user:
-        st.caption(f"Olá, {user.get('email','')}")
-        if st.button("Terminar sessão",use_container_width=True):
-            logout(); st.session_state.page="Início"; st.rerun()
+        st.divider()
+        st.caption(f"Sessão iniciada: {user.get('email', '')}")
+        if st.button("Terminar sessão", use_container_width=True):
+            logout()
+            st.switch_page(page_map["Início"])
 
-page=st.session_state.page
-if page=="Início": show_home(db,bool(user))
-elif page=="Os nossos consultores": show_catalogue(db,bool(user))
-elif page=="Depoimentos": show_testimonials(db)
-elif page=="Sobre o Entre Nós": show_about()
-elif page=="Entrar / Criar conta": show_auth()
-elif page=="A minha conta" and user: show_account(db)
-elif page=="Consulta" and user: show_consultation(db)
-else:
-    st.info("Entre na sua conta para aceder a esta área.")
-    if st.button("Entrar"): st.session_state.page="Entrar / Criar conta"; st.rerun()
+selected_page.run()

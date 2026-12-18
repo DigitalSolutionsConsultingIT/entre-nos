@@ -7,10 +7,12 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null,
   username text unique,
+  email text,
   preferred_language text not null default 'pt-PT',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create unique index if not exists profiles_email_lower_uidx on public.profiles(lower(email)) where email is not null;
 
 create table if not exists public.agents (
   id uuid primary key default gen_random_uuid(),
@@ -169,10 +171,10 @@ for each row execute function public.set_updated_at();
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path=public as $$
 begin
-  insert into public.profiles(id,display_name,username)
-  values(new.id,coalesce(new.raw_user_meta_data->>'display_name',split_part(new.email,'@',1)),
-         nullif(new.raw_user_meta_data->>'username',''))
-  on conflict(id) do nothing;
+  insert into public.profiles(id,display_name,username,email)
+  values(new.id,coalesce(nullif(new.raw_user_meta_data->>'display_name',''),split_part(new.email,'@',1)),
+         nullif(new.raw_user_meta_data->>'username',''),new.email)
+  on conflict(id) do update set email=excluded.email;
   return new;
 end;
 $$;
@@ -225,6 +227,12 @@ begin
   perform 1 from public.agents where id=p_agent_id and is_active for update;
   if not found then raise exception 'Consultor indisponível.'; end if;
   if not public.agent_is_scheduled(p_agent_id,now()) then raise exception 'Este consultor está fora do horário de atendimento.'; end if;
+  update public.consultations c set status='interrupted',ended_at=now()
+    from public.agent_sessions s
+    where s.consultation_id=c.id and s.agent_id=p_agent_id and s.status='in_consultation'
+      and coalesce(s.heartbeat_at, s.updated_at, s.started_at) < now() - interval '5 minutes' and c.status='active';
+  update public.agent_sessions set status='available',consultation_id=null,user_id=null,ended_at=now(),heartbeat_at=null,updated_at=now()
+    where agent_id=p_agent_id and status='in_consultation' and coalesce(heartbeat_at, updated_at, started_at) < now() - interval '5 minutes';
   if exists(select 1 from public.agent_sessions where agent_id=p_agent_id and status='in_consultation') then
     raise exception 'Este consultor já está em consulta.';
   end if;
@@ -278,7 +286,7 @@ declare v_message bigint;
 begin
   if auth.uid() is null then raise exception 'É necessário iniciar sessão.'; end if;
   if char_length(trim(p_content)) < 1 or char_length(p_content)>4000 then raise exception 'Mensagem inválida.'; end if;
-  if p_delay_seconds < 50 or p_delay_seconds > 150 then raise exception 'Intervalo inválido.'; end if;
+  if p_delay_seconds < 5 or p_delay_seconds > 30 then raise exception 'Intervalo inválido.'; end if;
   perform 1 from public.consultations where id=p_consultation_id and user_id=auth.uid() and status='active' for update;
   if not found then raise exception 'Consulta não ativa.'; end if;
   if exists(select 1 from public.messages where consultation_id=p_consultation_id and sender='agent' and status in ('pending','processing')) then
@@ -314,7 +322,8 @@ $$;
 -- Public availability view: no user message or private prompt is exposed.
 create or replace view public.agent_public_status as
 select a.id as agent_id,
-       case when exists(select 1 from public.agent_sessions s where s.agent_id=a.id and s.status='in_consultation')
+       case when exists(select 1 from public.agent_sessions s where s.agent_id=a.id and s.status='in_consultation'
+              and coalesce(s.heartbeat_at,s.updated_at,s.started_at) > now() - interval '5 minutes')
             then 'Em consulta'
             when not public.agent_is_scheduled(a.id,now()) then 'Indisponível'
             else 'Disponível' end as status
@@ -370,9 +379,12 @@ revoke all on public.platform_settings from anon,authenticated;
 revoke all on public.admin_users from anon,authenticated;
 revoke all on public.messages from anon,authenticated;
 grant select on public.messages to authenticated;
-grant select,insert on public.testimonials to authenticated;
-grant select on public.testimonials to anon;
-grant select on public.agent_schedules, public.agent_exceptions to anon,authenticated;
+revoke all on public.testimonials from anon, authenticated;
+grant select(display_name,rating,body,created_at,agent_id,agent_reply,moderation_status)
+  on public.testimonials to anon, authenticated;
+grant insert(consultation_id,user_id,agent_id,display_name,rating,body)
+  on public.testimonials to authenticated;
+revoke all on public.agent_schedules, public.agent_exceptions from anon, authenticated;
 grant select on public.agent_public_status to anon,authenticated;
 grant select on public.consultations to authenticated;
 grant select,update on public.profiles to authenticated;

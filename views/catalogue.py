@@ -1,51 +1,72 @@
 import streamlit as st
 from core.ui import local_image
-from core.db import get_admin_db
 
-def _status_map():
+
+def _get_statuses(db):
     try:
-        rows=get_admin_db().table("agent_public_status").select("agent_id,status").execute().data
-        return {r["agent_id"]:r["status"] for r in rows}
+        rows = db.table("agent_public_status").select("agent_id,status").execute().data or []
+        return {r["agent_id"]: r["status"] for r in rows}
     except Exception:
         return {}
 
-def show_catalogue(db, logged_in, compact=False):
+
+def show_catalogue(db, logged_in, page_map=None, compact=False, limit=None):
     if not compact:
         st.title("Os nossos consultores")
-        st.write("Conheça as diferentes personalidades, histórias e formas de reflexão.")
+        st.write("Cada pessoa tem o seu jeito de conversar. Conheça as histórias, os temas e as diferentes formas de olhar para a vida.")
     try:
-        agents=db.table("agents").select("id,slug,name,age,biography,specialties,image_path,is_active").eq("is_active",True).order("name").execute().data
-    except Exception as exc:
-        st.error(f"Não foi possível carregar os consultores: {exc}")
+        agents = db.table("agents").select(
+            "id,slug,name,age,biography,specialties,image_path,is_active"
+        ).eq("is_active", True).order("name").execute().data or []
+    except Exception:
+        st.error("Não foi possível carregar os consultores. Confirme se o catálogo foi preparado no Supabase.")
         return
-    statuses=_status_map()
     if not agents:
-        st.info("O catálogo ainda não foi carregado. Execute os ficheiros SQL pela ordem indicada no guia.")
+        st.info("O catálogo está a ser preparado. Volte dentro de instantes.")
         return
-    cols=st.columns(3)
-    for i,a in enumerate(agents):
-        with cols[i%3]:
-            img=local_image(a.get("image_path"))
-            if img: st.image(img,use_container_width=True)
-            st.markdown(f"### {a['name']}")
-            status=statuses.get(a["id"],"Indisponível")
-            color={"Disponível":"🟢","Em consulta":"🟡","Indisponível":"⚪"}.get(status,"⚪")
-            st.caption(f"{color} {status}")
-            st.caption(" · ".join(a.get("specialties") or []))
-            bio=(a.get("biography","") or "").replace("Personagem virtual fictícia, ","").replace("Personagem virtual fictícia ","")
-            st.write(bio)
-            if logged_in:
-                if status=="Disponível":
-                    if st.button("Iniciar consulta",key=f"start_{a['id']}",use_container_width=True):
-                        try:
-                            result=db.rpc("start_consultation",{"p_agent_id":a["id"],"p_duration_seconds":1200}).execute()
-                            st.session_state.consultation_id=result.data
-                            st.session_state.selected_agent_id=a["id"]
-                            st.session_state.page="Consulta"
-                            st.rerun()
-                        except Exception as exc:
-                            st.warning(str(exc))
-                else:
-                    st.button("Indisponível neste momento",key=f"disabled_{a['id']}",disabled=True,use_container_width=True)
-            elif not compact:
-                st.caption("Entre na sua conta para iniciar uma consulta.")
+    statuses = _get_statuses(db)
+    if limit:
+        agents = agents[:limit]
+    cols = st.columns(3)
+    for i, agent in enumerate(agents):
+        with cols[i % 3]:
+            with st.container(border=True):
+                img = local_image(agent.get("image_path"))
+                if img:
+                    st.image(img, use_container_width=True)
+                st.markdown(f"### {agent['name']}")
+                status = statuses.get(agent["id"], "Estado por confirmar")
+                icon = {"Disponível": "🟢", "Em consulta": "🟡", "Indisponível": "⚪"}.get(status, "⚪")
+                st.caption(f"{icon} {status}")
+                specialties = agent.get("specialties") or []
+                if specialties:
+                    st.caption(" · ".join(specialties))
+                if agent.get("biography"):
+                    st.write(agent["biography"])
+                if logged_in:
+                    if status == "Disponível":
+                        if st.button("Iniciar conversa", key=f"start_{agent['id']}", use_container_width=True, type="primary"):
+                            try:
+                                result = db.rpc("start_consultation", {
+                                    "p_agent_id": agent["id"],
+                                    "p_duration_seconds": 1200,
+                                }).execute()
+                                st.session_state.consultation_id = result.data
+                                st.session_state.selected_agent_id = agent["id"]
+                                if page_map and "A minha consulta" in page_map:
+                                    st.switch_page(page_map["A minha consulta"])
+                                else:
+                                    st.success("Conversa iniciada. Abra a área A minha consulta.")
+                            except Exception:
+                                st.warning("Não foi possível iniciar agora. O horário pode ter terminado ou a pessoa pode já estar noutra conversa.")
+                    elif status == "Em consulta":
+                        st.button("Em conversa neste momento", key=f"busy_{agent['id']}", disabled=True, use_container_width=True)
+                    else:
+                        st.button("Indisponível neste momento", key=f"off_{agent['id']}", disabled=True, use_container_width=True)
+                elif not compact:
+                    st.caption("Entre na sua conta para iniciar uma conversa.")
+    if not logged_in and not compact:
+        st.info("Para iniciar uma conversa, entre na sua conta ou crie uma conta gratuita.")
+        if page_map and "Entrar / Criar conta" in page_map:
+            if st.button("Entrar / Criar conta", type="primary"):
+                st.switch_page(page_map["Entrar / Criar conta"])

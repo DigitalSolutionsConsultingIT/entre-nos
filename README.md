@@ -1,74 +1,103 @@
-# Entre Nós — pacote consolidado
+# Entre Nós — versão consolidada
 
-Aplicação Streamlit + Supabase + Groq, com interface em português, estrutura preparada para internacionalização, catálogo de 20 personagens, consultas, histórico e depoimentos.
+Aplicação Streamlit + Supabase + Groq, com interface em português, navegação limpa, catálogo de 20 perfis, registo por email, conversas, histórico e depoimentos.
 
-## Conteúdo
-- `app.py`: aplicação Streamlit com navegação única em português.
-- `assets/agents/`: 20 imagens documentais aprovadas.
-- `assets/branding/logo-entre-nos.svg`: logótipo.
-- `assets/audio/`: local para colocar a sua música.
-- `database/01_schema_public.sql`: estrutura principal e funções Supabase.
-- Os prompts privados dos 20 consultores são entregues separadamente no pacote `entre_nos_sql_supabase_final.zip`; não os publique no GitHub.
-- `database/03_seed_schedules.sql`: horários iniciais editáveis.
-- `core/`: autenticação, Supabase, disponibilidade, motor Groq e agendamento.
-- `pages/`: início, catálogo, depoimentos, conta, consulta e sobre.
-- `locales/strings.json`: base para PT, EN, FR e ES.
+## O que mudou nesta versão
 
-## Instalação Supabase — ordem obrigatória
-1. No Supabase, abrir SQL Editor.
-2. Executar `database/01_schema_public.sql`.
-3. No pacote SQL separado, executar `02_seed_agents_PRIVATE.sql` (ficheiro privado; não carregar para GitHub).
-4. Executar `database/03_seed_schedules.sql`.
-5. Em Authentication → Providers, ativar Email.
-6. Confirmar que o utilizador criado recebe confirmação de email conforme a configuração pretendida.
-7. Se for usar a administração, adicionar o seu UUID à tabela `admin_users` apenas através de SQL Editor.
+- Navegação controlada pela aplicação, com nomes em português. A navegação antiga (`app`, `about`, `account`, `auth`, `catalogue`, `consultation`, `home`, `testimonials`) deixa de ser usada.
+- Registo com nome de apresentação, email e palavra-passe. Login exclusivamente por email e palavra-passe; não é pedido username.
+- Correção do perfil para guardar o email de forma sincronizada com Supabase Auth.
+- Migração para reparar as colunas da tabela `testimonials` utilizadas pela aplicação.
+- Correção das 20 associações de fotografias e biografias.
+- Horários individuais com turnos distribuídos durante a semana e alguns períodos ao fim de semana.
+- Respostas com base no prompt individual e nos restantes campos metodológicos guardados na tabela `agents`.
+- Tempos de resposta reduzidos para 8–20 segundos, para tornar os testes mais fluidos.
+- Histórico das conversas e módulo público de depoimentos.
+- Leitor de música na barra lateral. Coloque o seu ficheiro em `assets/audio/musica_entre_nos.mp3`. O leitor tenta recuperar a posição e o estado após atualizações; a reprodução automática pode ser bloqueada pelo navegador.
 
-## Streamlit Secrets
-No Streamlit Cloud → Manage app → Settings → Secrets, colocar:
+## 1. Antes de atualizar o GitHub
+
+1. Descarregue uma cópia do repositório atual.
+2. Extraia este ZIP.
+3. Envie o conteúdo desta pasta para a raiz do repositório `entre-nos`.
+4. Se existir uma antiga pasta `pages/` no GitHub, pode deixá-la: a aplicação usa `st.navigation` e passa a controlar a navegação. Para manter o repositório limpo, pode apagar os antigos ficheiros `.py` dessa pasta depois de confirmar que a nova versão abriu.
+5. Não carregue `.env`, `secrets.toml`, chaves, tokens ou o ficheiro SQL privado de prompts para o GitHub.
+
+## 2. Atualizar o Supabase sem apagar dados
+
+No Supabase, abra **SQL Editor** e execute apenas:
+
+1. `database/05_consolidacao_final.sql`
+2. `database/03_seed_schedules.sql`
+
+A migração 05 não elimina utilizadores, consultas, mensagens, depoimentos nem prompts. Corrige os campos do perfil e dos depoimentos, atualiza as biografias e associa as imagens existentes aos perfis correspondentes.
+
+Se estiver a criar um projeto Supabase totalmente novo, a ordem é:
+
+1. `database/01_schema_public.sql`
+2. O seed privado dos 20 consultores, se já o tiver guardado localmente.
+3. `database/03_seed_schedules.sql`
+4. `database/05_consolidacao_final.sql`
+
+Não volte a executar o esquema inicial por cima de uma base de dados já em utilização sem uma cópia de segurança.
+
+## 3. Desativar a confirmação por email
+
+Esta opção é configurada no painel Supabase, não por SQL:
+
+1. Abra **Authentication**.
+2. Entre em **Providers** e selecione **Email**.
+3. Desative **Confirm email** (a designação pode variar ligeiramente na interface).
+4. Guarde as alterações.
+
+Depois disso, os novos registos devem devolver uma sessão e permitir entrar diretamente com email e palavra-passe.
+
+**Contas antigas ainda não confirmadas:** desativar a opção não garante que todas as contas já criadas fiquem automaticamente confirmadas. Abra **Authentication → Users**, selecione apenas a conta de teste pretendida e use a ação de confirmação disponibilizada pelo painel. Não partilhe a palavra-passe nem a chave de serviço.
+
+## 4. Streamlit Cloud — Secrets
+
+Em **Manage app → Settings → Secrets**, configure as quatro chaves privadas e o modelo Groq:
+
 ```toml
 SUPABASE_URL = "https://SEU-PROJETO.supabase.co"
-SUPABASE_ANON_KEY = "..."
-SUPABASE_SERVICE_ROLE_KEY = "..."
-GROQ_API_KEY = "..."
-GROQ_MODEL = "llama-3.3-70b-versatile"
+SUPABASE_ANON_KEY = "A_SUA_CHAVE_ANON_PUBLIC"
+SUPABASE_SERVICE_ROLE_KEY = "A_SUA_CHAVE_SERVICE_ROLE"
+GROQ_API_KEY = "A_SUA_CHAVE_GROQ"
+GROQ_MODEL = "MODELO_GROQ_ATUAL_DA_SUA_CONTA"
 ```
-`SUPABASE_URL` é apenas a URL base, sem `/rest/v1/`.
-Nunca colocar qualquer chave no GitHub. `SERVICE_ROLE` só é usada no servidor Streamlit.
 
-## GitHub
-Enviar o conteúdo desta pasta para o repositório ligado ao Streamlit. O `.gitignore` exclui `database/02_seed_agents_private.sql`, `.env` e `secrets.toml`.
-Antes de fazer upload, confirmar que o ficheiro SQL privado não aparece nos ficheiros staged/commit.
+- `SUPABASE_URL` deve ser apenas a URL base, sem `/rest/v1/` e sem barra final.
+- A chave `SERVICE_ROLE` e a chave Groq ficam apenas nos Secrets do Streamlit.
+- Nunca coloque estas chaves no GitHub, em imagens, em mensagens ou no código Python.
+- Se o modelo Groq deixar de estar disponível na sua conta, altere apenas `GROQ_MODEL` para o identificador exato do modelo que já selecionou e que esteja ativo na sua conta Groq.
 
-## Música
-Colocar o ficheiro de áudio de que tem direitos em:
+## 5. Música
+
+Coloque a música de que tem direitos em:
+
 `assets/audio/musica_entre_nos.mp3`
-O player aparece na barra lateral. Os browsers podem bloquear autoplay; o visitante ativa a reprodução manualmente.
 
-## Consultas
-- Primeira mensagem do consultor: após 3 segundos.
-- Respostas seguintes: intervalo aleatório entre 50 e 150 segundos.
-- O tempo previsto é um temporizador indicativo; chegar a zero não encerra a consulta.
-- A sessão só termina quando o utilizador escolhe “Terminar consulta”.
-- A aplicação atualiza o chat a cada 2 segundos enquanto a consulta está aberta.
+O leitor aparece na barra lateral em todas as páginas. O navegador pode bloquear a reprodução automática; a pessoa terá de carregar em reproduzir uma primeira vez. A aplicação tenta recuperar a posição após uma atualização, mas nenhum leitor embutido consegue garantir reprodução ininterrupta em todos os browsers e em todas as atualizações do Streamlit.
 
-## Segurança e privacidade
-- Palavras-passe geridas pelo Supabase Auth; nunca são guardadas na tabela `profiles`.
-- RLS limita consultas e mensagens ao respetivo utilizador.
-- A chave service-role é usada apenas pelo Python no servidor para ler os prompts e processar mensagens de sistema.
-- Os perfis são personagens fictícias/virtuais; as biografias e experiências são ficcionais. A aplicação não deve sugerir que são pessoas humanas reais nem esconder essa informação se perguntarem.
-- Não pedir nome completo ou data de nascimento por rotina. Recolher apenas o que for necessário e facultativo.
-- Depoimentos são submetidos para moderação; nenhum depoimento é pré-preenchido ou inventado.
+## 6. Verificações após o deploy
 
-## Testes obrigatórios antes de abrir ao público
-1. Executar os três SQL na ordem indicada.
-2. Criar duas contas de teste diferentes.
-3. Verificar que cada conta só vê o seu próprio histórico e mensagens.
-4. Testar início de consulta e tentativa simultânea de ocupar o mesmo consultor.
-5. Confirmar que a consulta continua depois de o temporizador chegar a zero.
-6. Fechar consulta e confirmar libertação do consultor.
-7. Enviar depoimento, confirmar que fica pendente e aprová-lo manualmente antes de publicar.
-8. Testar uma consulta em horário ativo e fora de horário.
-9. Confirmar funcionamento de áudio com e sem interação prévia.
+- [ ] A página abre sem erro de configuração.
+- [ ] A barra lateral apresenta apenas páginas em português.
+- [ ] O catálogo mostra os 20 consultores e as fotografias correspondentes.
+- [ ] Pelo menos os consultores dentro do horário e sem sessão ativa aparecem como disponíveis.
+- [ ] É possível criar uma conta sem confirmação por email, depois de alterar o Provider Email no Supabase.
+- [ ] É possível entrar usando apenas email e palavra-passe.
+- [ ] Uma consulta cria uma linha em `consultations` e as mensagens em `messages`.
+- [ ] A resposta usa o prompt e os campos de metodologia do consultor na tabela `agents`.
+- [ ] Ao terminar, o consultor fica livre.
+- [ ] O histórico mostra apenas conversas da própria conta.
+- [ ] Um depoimento fica pendente e só aparece publicamente depois de aprovado.
+- [ ] A música aparece na barra lateral e pode ser iniciada manualmente.
 
-## Limitações conhecidas desta entrega
-Esta é uma base integrada de lançamento e precisa de validação no projeto Supabase real. A limpeza de sessões abandonadas (`release_stale_sessions`) deve ser executada por tarefa agendada segura (por exemplo, Supabase Cron/Edge Function); não é executada automaticamente por Streamlit. A moderação é feita inicialmente pelo painel do Supabase. O painel de administração gráfico e recuperação de palavra-passe por email podem ser acrescentados numa iteração seguinte.
+## Segurança e limites
+
+As palavras-passe são geridas exclusivamente pelo Supabase Auth. A chave service-role é usada apenas no servidor Streamlit para ler prompts privados e processar mensagens. As políticas RLS limitam o acesso dos utilizadores às suas próprias conversas e mensagens. Os perfis de conversa são personagens construídas para este projeto; não devem ser apresentados como pessoas concretas ou como profissionais de saúde. O espaço é gratuito e complementar, não substitui apoio médico, psicológico, jurídico ou serviços de emergência.
+
+## Limitação de validação
+
+O pacote foi revisto e validado localmente quanto à estrutura, imports e sintaxe Python. Não é possível confirmar o login, as permissões RLS, a disponibilidade real nem as respostas Groq sem executar os ficheiros SQL e testar com as credenciais do projeto Supabase/Groq do proprietário.

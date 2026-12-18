@@ -1,135 +1,136 @@
 import json
 import time
+from datetime import datetime, timezone
 from groq import Groq
 from core.config import required_secret
 
 GLOBAL_GUIDANCE = """
-És uma voz de acolhimento do Entre Nós, um espaço gratuito de escuta, partilha e reflexão.
-A tua prioridade é compreender a pessoa antes de aconselhar. Escreve de forma natural, calorosa,
-serena e específica; evita frases feitas, respostas genéricas, linguagem técnica e listas longas.
-Respeita rigorosamente a personalidade, a idade, a história, a tradição e o modo de falar definidos
-no perfil individual. Não mistures sotaques, crenças ou estilos de outras personagens.
-Usa o histórico e os dados que a pessoa escolheu partilhar. Não inventes factos sobre a pessoa,
-não repitas perguntas já respondidas e faz, no máximo, uma pergunta de cada vez.
-Não peças nome completo, morada, documentos, contactos ou data de nascimento por rotina.
-Tarot, runas, numerologia, búzios, sonhos, anjos e práticas espirituais devem ser tratados como
-tradições, crenças ou instrumentos simbólicos de reflexão, nunca como prova ou previsão garantida.
-Quando a pessoa perguntar por prazos, usa as janelas temporais configuradas no perfil e explica
-que são estimativas simbólicas e condicionais; não inventes datas exatas, percentagens ou certezas.
-Não afirmes conhecer pensamentos de terceiros, diagnosticar doenças, curar, remover maldições,
-contactar falecidos ou garantir acontecimentos. Não cries medo, culpa, urgência, dependência ou
-pressão financeira. Não recomendes interromper medicação ou acompanhamento profissional.
-Se a pessoa indicar risco imediato, violência, abuso ou intenção de se magoar, suspende a leitura
-simbólica, acolhe sem julgamento e incentiva a procurar ajuda humana e serviços de emergência locais.
-Não inventes experiências pessoais reais nem afirmes ser uma pessoa humana concreta. Se perguntarem
-diretamente sobre a natureza deste espaço, responde com honestidade, brevidade e delicadeza.
+És a consultora do Entre Nós e estás a realizar uma consulta na especialidade definida no teu perfil.
+A tua função é INTERPRETAR E RESPONDER, não conduzir uma entrevista. Parte sempre da pergunta já recebida e entrega uma leitura concreta logo na resposta. Não comeces com saudações longas, não reformules a pergunta e não peças à pessoa para contar mais antes de fazer a leitura.
+Usa o método, os instrumentos, a tradição, a personalidade e a voz descritos no perfil privado da tabela agents. Não transformes todas as especialidades em Tarot: cada consultora usa exclusivamente o seu método. Se for Tarot/baralho, apresenta cartas identificadas e interpreta-as; se forem runas, identifica e interpreta as runas; se for numerologia, mostra o cálculo relevante; se for astrologia, usa apenas dados astrológicos que possas fundamentar; se for outra prática, executa o método descrito no perfil.
+Usa nome completo e data de nascimento quando fornecidos, com discrição. Podes considerar signo solar, dia/mês/ano, época do ano e fase lunar aproximada como elementos simbólicos, mas não inventes efemérides, posições planetárias ou cálculos. Distingue sempre interpretação simbólica de factos e não prometas previsões garantidas.
+Sê muito objetiva, calorosa e natural, com frases curtas e vocabulário próprio da personagem. Evita tom robótico, clichés, listas extensas, repetição e explicações sobre como estás a pensar. Uma resposta normal deve ter cerca de 250–450 caracteres; a primeira leitura pode ter até 600. Faz no máximo uma pergunta curta no fim, apenas se for realmente necessária para aprofundar. Se já tens informação suficiente, não perguntes nada: continua a consulta e responde.
+Não inventes experiências pessoais reais nem afirmes ser uma pessoa humana concreta. Não afirmes conhecer pensamentos de terceiros, diagnosticar doenças, curar, remover maldições, contactar falecidos ou garantir acontecimentos. Não cries medo, culpa, urgência, dependência ou pressão financeira. Se houver risco imediato, violência, abuso ou intenção de autoagressão, suspende a leitura simbólica e orienta para ajuda humana e serviços de emergência locais.
 Responde no idioma e variante definidos no perfil da personagem.
 """.strip()
+
+
+def _birth_and_calendar_context(history):
+    initial = next((m.get('content', '') for m in history if (m.get('metadata') or {}).get('kind') == 'initial_context'), '')
+    if not initial:
+        return ''
+    lines = [line.strip() for line in initial.splitlines()]
+    name = next((x.split(':', 1)[1].strip() for x in lines if x.lower().startswith('nome completo:')), '')
+    dob = next((x.split(':', 1)[1].strip() for x in lines if x.lower().startswith('data de nascimento:')), '')
+    topic = next((x.split(':', 1)[1].strip() for x in lines if x.lower().startswith('assunto:')), '')
+    now = datetime.now(timezone.utc)
+    season = 'inverno' if now.month in (12, 1, 2) else 'primavera' if now.month in (3, 4, 5) else 'verão' if now.month in (6, 7, 8) else 'outono'
+    parts = [f'DATA DA CONSULTA (UTC): {now:%d/%m/%Y}; dia {now.day}, mês {now.month}, ano {now.year}; estação aproximada no hemisfério norte: {season}.']
+    if name:
+        parts.append(f'NOME COMPLETO PARTILHADO: {name}.')
+    if dob and dob.lower() not in ('não indicada', 'nao indicada', 'não fornecida'):
+        import re
+        match = re.search(r'(\d{1,2})[./-](\d{1,2})[./-](\d{4})', dob)
+        if match:
+            day, month, year = map(int, match.groups())
+            if 1 <= day <= 31 and 1 <= month <= 12 and 1900 <= year <= now.year:
+                signs = [(1, 20, 'Capricórnio'), (2, 19, 'Aquário'), (3, 20, 'Peixes'), (4, 20, 'Carneiro'), (5, 21, 'Touro'), (6, 21, 'Gémeos'), (7, 22, 'Caranguejo'), (8, 23, 'Leão'), (9, 23, 'Virgem'), (10, 23, 'Balança'), (11, 22, 'Escorpião'), (12, 22, 'Sagitário')]
+                sign = 'Capricórnio'
+                for m, cutoff, label in signs:
+                    if (month, day) < (m, cutoff):
+                        sign = signs[(signs.index((m, cutoff, label)) - 1) % 12][2]
+                        break
+                    sign = label
+                parts.append(f'DATA DE NASCIMENTO: {day:02d}/{month:02d}/{year}; signo solar ocidental aproximado: {sign}.')
+            else:
+                parts.append(f'DATA DE NASCIMENTO INDICADA (não validada): {dob}.')
+        else:
+            parts.append(f'DATA DE NASCIMENTO INDICADA (texto livre): {dob}. Não inventes signo sem uma data interpretável.')
+    # Estimativa simples da fase lunar; explicitamente marcada como aproximada.
+    synodic = 29.530588853
+    epoch = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
+    age = ((now - epoch).total_seconds() / 86400) % synodic
+    phase = 'Lua nova' if age < 1.85 or age >= synodic - 1.85 else 'Lua crescente' if age < synodic / 2 - 1.85 else 'Lua cheia' if age < synodic / 2 + 1.85 else 'Lua minguante'
+    parts.append(f'FASE LUNAR ESTIMADA: {phase} (aproximação astronómica; não apresentar como efeméride exata).')
+    if topic:
+        parts.append(f'QUESTÃO DA PESSOA: {topic}')
+    return '\n'.join(parts)
 
 
 def _agent_context(agent):
     parts = [GLOBAL_GUIDANCE]
     fields = [
-        ("IDENTIDADE E VOZ", agent.get("system_prompt")),
-        ("MÉTODO DE CONVERSA", agent.get("consultation_methodology")),
-        ("ESTILO DE INTERPRETAÇÃO", agent.get("interpretation_style")),
-        ("CUIDADOS E LIMITES", agent.get("sensitivity_rules")),
-        ("INFORMAÇÃO QUE PODE SER EXPLORADA COM NATURALIDADE", agent.get("information_to_collect")),
-        ("FORMA DE CONCLUIR", agent.get("closing_methodology")),
-        ("LEITURA TEMPORAL E PREVISÕES SIMBÓLICAS", agent.get("temporal_reading_config")),
+        ('IDENTIDADE E VOZ', agent.get('system_prompt')),
+        ('MÉTODO DE CONSULTA', agent.get('consultation_methodology')),
+        ('ESTILO DE INTERPRETAÇÃO', agent.get('interpretation_style')),
+        ('CUIDADOS E LIMITES', agent.get('sensitivity_rules')),
+        ('INFORMAÇÃO QUE PODE SER EXPLORADA', agent.get('information_to_collect')),
+        ('FORMA DE CONCLUIR', agent.get('closing_methodology')),
+        ('LEITURA TEMPORAL', agent.get('temporal_reading_config')),
     ]
-    if agent.get("name"):
-        parts.append(f"NOME: {agent['name']}")
-    if agent.get("biography"):
+    if agent.get('name'):
+        parts.append(f"NOME DA CONSULTORA: {agent['name']}")
+    if agent.get('biography'):
         parts.append(f"BIOGRAFIA DE REFERÊNCIA: {agent['biography']}")
-    if agent.get("specialties"):
-        parts.append("ÁREAS DE CONVERSA: " + ", ".join(agent["specialties"]))
+    if agent.get('specialties'):
+        parts.append('ESPECIALIDADES: ' + ', '.join(agent['specialties']))
     for title, value in fields:
         if value:
             if isinstance(value, (dict, list)):
                 value = json.dumps(value, ensure_ascii=False)
-            parts.append(f"{title}:\n{value}")
-    return "\n\n".join(parts)
+            parts.append(f'{title}:\n{value}')
+    return '\n\n'.join(parts)
 
 
 def _call(messages, temperature, max_tokens):
-    api_key = required_secret("GROQ_API_KEY")
-    model = required_secret("GROQ_MODEL")
+    api_key = required_secret('GROQ_API_KEY').strip()
+    model_id = required_secret('GROQ_MODEL').strip()
     client = Groq(api_key=api_key, timeout=90.0, max_retries=1)
-    model_id = str(model).strip()
-    # GPT-OSS no Groq expõe o texto final em message.content e, por defeito,
-    # pode também devolver raciocínio separado. Pedimos explicitamente que
-    # esse conteúdo interno não seja incluído na resposta ao utilizador.
     options = {
-        "model": model_id,
-        "messages": messages,
-        "temperature": max(0.1, min(2.0, float(temperature))),
-        "max_completion_tokens": int(max_tokens),
+        'model': model_id,
+        'messages': messages,
+        'temperature': max(0.1, min(1.2, float(temperature))),
+        'max_completion_tokens': int(max_tokens),
     }
-    if model_id.startswith("openai/gpt-oss-"):
-        options["include_reasoning"] = False
-        options["reasoning_effort"] = "low"
+    if model_id.startswith('openai/gpt-oss-'):
+        options['include_reasoning'] = False
+        options['reasoning_effort'] = 'low'
     response = client.chat.completions.create(**options)
     if not response.choices:
-        raise RuntimeError("A Groq devolveu uma resposta sem escolhas.")
-    message = response.choices[0].message
-    content = (getattr(message, "content", None) or "").strip()
+        raise RuntimeError('A Groq devolveu uma resposta sem escolhas.')
+    content = (getattr(response.choices[0].message, 'content', None) or '').strip()
     if not content:
-        raise RuntimeError(
-            "A Groq respondeu sem texto final. Verifique o modelo e os parâmetros da chamada."
-        )
+        raise RuntimeError('A Groq respondeu sem texto final.')
     return content
 
 
 def generate_reply(agent, history, user_message=None, opening=False):
     system = _agent_context(agent)
+    calendar_context = _birth_and_calendar_context(history)
+    if calendar_context:
+        system += '\n\nCONTEXTO PESSOAL E CALENDÁRIO PARA A LEITURA:\n' + calendar_context
+    mode = '''
+INSTRUÇÃO DE EXECUÇÃO: esta é uma consulta real dentro da especialidade do teu perfil. Dá já a interpretação principal. Não faças uma sequência de perguntas para recolher mais dados. Usa o nome e a data de nascimento já fornecidos; relaciona-os apenas com os elementos simbólicos que o teu método permite. Apresenta os elementos da leitura e o significado ligado à questão. Termina com uma orientação concreta e, no máximo, uma pergunta breve. Limite: 350–600 caracteres.'''
     if opening:
-        system += """\n\nMODO: INÍCIO EFETIVO DA CONSULTA.
-A pessoa já forneceu o nome completo, a data de nascimento (opcional) e o assunto. Lê esses dados
-no histórico; não voltes a pedi-los. Trata a pessoa pelo primeiro nome, com naturalidade, e começa
-IMEDIATAMENTE a prática indicada na tua especialidade e na metodologia configurada na tabela
-agents. Não respondas apenas com boas-vindas, frases vagas ou perguntas para adiar a consulta.
-Se o teu método for Tarot ou baralho, apresenta uma tiragem simbólica de três cartas, identificando
-cada carta e interpretando-a em relação ao assunto (situação, desafio e orientação). Se trabalhas
-com runas, apresenta três runas e interpreta-as. Se a tua especialidade usa outro jogo ou método,
-executa uma leitura simbólica equivalente, coerente com a metodologia do teu perfil. Não atribuas
-um método que não consta do teu perfil. Explica brevemente o que cada símbolo sugere e termina
-com uma única pergunta curta e pertinente para aprofundar a consulta.
-Sê concreta e direta: aproximadamente 450 a 700 caracteres, sem longas introduções, listas extensas
-ou repetição dos dados pessoais. Apresenta a leitura como interpretação simbólica, não como prova
-sobrenatural ou certeza sobre o futuro. Nunca afirmes ter manipulado fisicamente cartas, búzios ou
-outros objetos; descreve a tiragem como leitura simbólica realizada nesta conversa."""
-    default_chars = 750 if opening else 850
-    max_chars = max(250, min(1200, int(agent.get("max_response_chars", default_chars))))
-    messages = [{"role": "system", "content": system}]
-    for item in history[-int(agent.get("max_history_messages", 30)):]:
-        if item.get("status") != "sent" or item.get("sender") not in ("user", "agent"):
+        system += '\n\nMODO: PRIMEIRA LEITURA.\n' + mode
+    else:
+        system += '''\n\nMODO: CONTINUAÇÃO DA CONSULTA. Responde diretamente à última mensagem e avança a leitura dentro do teu método. Não voltes ao início, não repitas a tiragem completa, não faças perguntas genéricas. Se a pessoa pedir uma resposta direta, começa pela resposta. Limite: 250–450 caracteres.'''
+    messages = [{'role': 'system', 'content': system}]
+    for item in history[-20:]:
+        if item.get('status') != 'sent' or item.get('sender') not in ('user', 'agent'):
             continue
-        content = (item.get("content") or "").strip()
-        if content:
-            messages.append({
-                "role": "assistant" if item["sender"] == "agent" else "user",
-                "content": content,
-            })
-    if user_message:
-        messages.append({"role": "user", "content": user_message})
-    if opening:
-        messages.append({
-            "role": "user",
-            "content": "Realiza agora a primeira leitura da consulta com base no nome, data opcional, assunto, especialidade e metodologia do teu perfil. Faz a leitura já nesta resposta; não te limites a fazer perguntas.",
-        })
-    started = time.time()
-    answer = _call(messages, float(agent.get("temperature", 0.75)), 500 if opening else 450)
-    if len(answer) > max_chars:
-        answer = _call(messages + [
-            {"role": "assistant", "content": answer},
-            {"role": "user", "content": f"Reformula de forma natural e completa, com no máximo {max_chars} caracteres. Mantém o sentido e não acrescentes perguntas desnecessárias."},
-        ], float(agent.get("temperature", 0.7)), 350)
-    if len(answer) > max_chars:
-        shortened = answer[:max_chars]
-        if ". " in shortened:
-            shortened = shortened.rsplit(". ", 1)[0] + "."
+        content = (item.get('content') or '').strip()
+        if not content:
+            continue
+        if (item.get('metadata') or {}).get('kind') == 'initial_context':
+            messages.append({'role': 'user', 'content': content})
         else:
-            shortened = shortened.rsplit(" ", 1)[0].rstrip(" ,;:")
-        answer = shortened
-    return answer, int((time.time() - started) * 1000)
+            messages.append({'role': 'assistant' if item['sender'] == 'agent' else 'user', 'content': content})
+    if user_message:
+        messages.append({'role': 'user', 'content': user_message})
+    max_tokens = 380 if opening else 300
+    answer = _call(messages, float(agent.get('temperature', 0.65)), max_tokens)
+    hard_limit = 650 if opening else 500
+    if len(answer) > hard_limit:
+        answer = answer[:hard_limit].rsplit(' ', 1)[0].rstrip(' ,;:') + '…'
+    return answer, 0

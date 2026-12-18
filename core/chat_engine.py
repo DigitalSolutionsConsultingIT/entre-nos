@@ -55,18 +55,36 @@ def _agent_context(agent):
 def _call(messages, temperature, max_tokens):
     api_key = required_secret("GROQ_API_KEY")
     model = required_secret("GROQ_MODEL")
-    client = Groq(api_key=api_key)
-    response = client.chat.completions.create(
-        model=str(model), messages=messages, temperature=temperature, max_tokens=max_tokens
-    )
-    content = response.choices[0].message.content or ""
-    return content.strip()
+    client = Groq(api_key=api_key, timeout=90.0, max_retries=1)
+    model_id = str(model).strip()
+    # GPT-OSS no Groq expõe o texto final em message.content e, por defeito,
+    # pode também devolver raciocínio separado. Pedimos explicitamente que
+    # esse conteúdo interno não seja incluído na resposta ao utilizador.
+    options = {
+        "model": model_id,
+        "messages": messages,
+        "temperature": max(0.1, min(2.0, float(temperature))),
+        "max_completion_tokens": int(max_tokens),
+    }
+    if model_id.startswith("openai/gpt-oss-"):
+        options["include_reasoning"] = False
+        options["reasoning_effort"] = "low"
+    response = client.chat.completions.create(**options)
+    if not response.choices:
+        raise RuntimeError("A Groq devolveu uma resposta sem escolhas.")
+    message = response.choices[0].message
+    content = (getattr(message, "content", None) or "").strip()
+    if not content:
+        raise RuntimeError(
+            "A Groq respondeu sem texto final. Verifique o modelo e os parâmetros da chamada."
+        )
+    return content
 
 
 def generate_reply(agent, history, user_message=None, opening=False):
     system = _agent_context(agent)
     if opening:
-        system += """\\n\\nMODO: PRIMEIRA MENSAGEM DA CONVERSA.
+        system += """\n\nMODO: PRIMEIRA MENSAGEM DA CONVERSA.
 Ainda não conheces a pessoa. Escreve uma abertura calorosa e genuína, com a voz e o método
 desta personagem. Apresenta-te brevemente sem repetir a biografia do perfil. Convida a pessoa
 a contar o que a trouxe à conversa. Pede, com delicadeza e sem tom de formulário:

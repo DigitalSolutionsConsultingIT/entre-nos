@@ -26,3 +26,17 @@ VALIDAÇÃO REALIZADA NESTE AMBIENTE
 - Compilação de todos os ficheiros Python: concluída sem erros.
 - Inspeção dos SQL e do fluxo Streamlit: concluída.
 - Não foi possível executar uma consulta real ao projeto Supabase/Groq, pelo que o teste final depende da aplicação publicada e da execução da migração no teu projeto.
+
+
+ATUALIZAÇÃO V4 — 18/12/2026
+- A chamada ao modelo Groq usa max_completion_tokens.
+- Para openai/gpt-oss-120b, define reasoning_effort=low e include_reasoning=false.
+- A chamada tem timeout de 90 segundos e valida se existe texto final.
+- O chat confirma o resultado da RPC antes de marcar a resposta como enviada.
+- Se falhar, apresenta o detalhe técnico no próprio chat para identificar a causa.
+- O prompt privado continua a ser carregado da tabela agents através da RPC get_consultation_agent_config.
+
+Depois de publicar esta versão no GitHub/Streamlit, abre uma NOVA consulta para testar.
+Se a resposta falhar, expande “Ver detalhe técnico do erro” no chat: essa informação permite
+identificar se o bloqueio está na Groq, no modelo configurado ou na gravação no Supabase.
+A migração SQL 13 continua a ser necessária apenas se ainda não tiver sido executada.

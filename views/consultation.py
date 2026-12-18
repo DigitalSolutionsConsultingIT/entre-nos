@@ -116,27 +116,38 @@ def _live_chat(db, cid, agent, started_at):
                 claimed = db.rpc("claim_due_agent_message", {"p_message_id": pending["id"]}).execute().data
                 if isinstance(claimed, list):
                     claimed = claimed[0] if claimed else None
-                if claimed:
-                    history = [m for m in messages if m.get("status") == "sent"]
-                    kind = (claimed.get("metadata") or {}).get("kind")
-                    if kind == "opening":
-                        # A primeira mensagem é criada pela IA usando o prompt privado
-                        # e a personalidade específica desta personagem.
-                        answer, generation_ms = generate_reply(agent, history, opening=True)
-                    else:
-                        answer, generation_ms = generate_reply(agent, history)
-                    db.rpc("complete_agent_message", {
-                        "p_message_id": pending["id"], "p_content": answer,
-                        "p_generation_ms": generation_ms,
-                    }).execute()
-                    st.rerun(scope="fragment")
+                if not isinstance(claimed, dict):
+                    raise RuntimeError("A base de dados não confirmou a reserva da resposta pendente.")
+                history = [m for m in messages if m.get("status") == "sent"]
+                kind = (claimed.get("metadata") or {}).get("kind")
+                claimed_id = claimed.get("id") or pending["id"]
+                if kind == "opening":
+                    # A primeira mensagem é criada pela IA usando o prompt privado
+                    # e a personalidade específica desta personagem.
+                    answer, generation_ms = generate_reply(agent, history, opening=True)
+                else:
+                    answer, generation_ms = generate_reply(agent, history)
+                completed = db.rpc("complete_agent_message", {
+                    "p_message_id": claimed_id, "p_content": answer,
+                    "p_generation_ms": generation_ms,
+                }).execute().data
+                if completed is not True:
+                    raise RuntimeError("A IA gerou texto, mas a base de dados não o confirmou como enviado.")
+                st.rerun(scope="fragment")
             except Exception as exc:
-                print(f"Entre Nós: erro ao preparar resposta ({type(exc).__name__}): {exc}")
+                import os
+                safe_detail = str(exc)
+                exposed_key = os.environ.get("GROQ_API_KEY", "")
+                if exposed_key:
+                    safe_detail = safe_detail.replace(exposed_key, "[chave ocultada]")
+                print(f"Entre Nós: erro ao preparar resposta ({type(exc).__name__}): {safe_detail}")
                 try:
                     db.rpc("fail_agent_message", {"p_message_id": pending["id"]}).execute()
                 except Exception as fail_exc:
                     print(f"Entre Nós: não foi possível marcar resposta falhada ({type(fail_exc).__name__}): {fail_exc}")
-                st.warning("A resposta não ficou pronta desta vez. A conversa continua guardada; aguarde um momento e tente novamente. Se voltar a acontecer, contacte o apoio.")
+                st.error("A resposta da IA falhou. O detalhe técnico está abaixo para identificar a causa, sem mostrar a chave de acesso.")
+                with st.expander("Ver detalhe técnico do erro"):
+                    st.code(f"{type(exc).__name__}: {safe_detail}")
 
     # Caixa sempre renderizada. Enquanto há resposta pendente pode escrever, mas o envio aguarda o turno.
     with st.form(f"chat_form_{cid}", clear_on_submit=True):

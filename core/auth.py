@@ -1,5 +1,5 @@
 import streamlit as st
-from core.db import get_user_db, get_admin_db
+from core.db import get_user_db
 
 
 def register(email: str, password: str, display_name: str):
@@ -15,27 +15,28 @@ def register(email: str, password: str, display_name: str):
         st.warning("A palavra-passe deve ter pelo menos 10 caracteres.")
         return False
     try:
-        # Criação administrativa com email já confirmado: não dispara email de confirmação.
-        # A palavra-passe continua a ser validada e gerida pelo Supabase Auth.
-        get_admin_db().auth.admin.create_user({
+        result = get_user_db().auth.sign_up({
             "email": email,
             "password": password,
-            "email_confirm": True,
-            "user_metadata": {"display_name": display_name},
+            "options": {"data": {"display_name": display_name}},
         })
-        result = get_user_db().auth.sign_in_with_password({"email": email, "password": password})
-        st.session_state.user = {"id": result.user.id, "email": result.user.email}
-        st.session_state.access_token = result.session.access_token
-        st.session_state.refresh_token = result.session.refresh_token
-        st.success("A sua conta foi criada. Bem-vindo(a) ao Entre Nós.")
-        return True
+        if result.session:
+            st.session_state.user = {"id": result.user.id, "email": result.user.email}
+            st.session_state.access_token = result.session.access_token
+            st.session_state.refresh_token = result.session.refresh_token
+            st.success("A sua conta foi criada. Bem-vindo(a) ao Entre Nós.")
+            return True
+        st.warning(
+            "O Supabase ainda está a exigir confirmação por email. No painel do Supabase, "
+            "desative a confirmação de email em Authentication → Providers → Email e volte a tentar."
+        )
+        return False
     except Exception as exc:
         msg = str(exc).lower()
-        print(f"Entre Nós: registo falhou: {type(exc).__name__}: {exc}")
-        if "already registered" in msg or "already exists" in msg or "already been registered" in msg:
+        if "already registered" in msg or "already exists" in msg:
             st.error("Já existe uma conta com este email. Experimente entrar.")
         else:
-            st.error("Não foi possível criar a conta. Verifique os Secrets privados do servidor e tente novamente.")
+            st.error("Não foi possível criar a conta. Confirme os dados e tente novamente.")
         return False
 
 

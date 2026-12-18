@@ -1,33 +1,28 @@
-ENTRE NÓS — PACOTE DE CORREÇÃO DO CHAT
+ENTRE NÓS — CORREÇÃO DO CHAT E DEPOIMENTOS
 
-O que foi corrigido nesta versão:
-1. O chat mantém a caixa de mensagem visível enquanto o consultor prepara a resposta.
-2. O consultor envia a mensagem inicial após o atraso configurado na base de dados.
-3. As respostas seguintes são geradas pela IA (Groq), usando o prompt privado de cada consultor e o histórico da conversa.
-4. A mensagem passa pelos estados pending -> processing -> sent/failed.
-5. Foi acrescentada a migração 12 para corrigir a constraint da tabela messages: os registos do Streamlit mostram que o Supabase rejeitava o estado 'processing', bloqueando a resposta inicial e as seguintes.
-6. O depoimento só é solicitado depois de clicar em “Terminar conversa”; a decisão de publicar ou saltar fica registada por consulta.
-7. Acrescentados __init__.py aos pacotes core e views para evitar problemas de resolução/importação do módulo views.
+ANÁLISE DO ZIP E DO LOG
+O erro confirmado no log é SQLSTATE 23514: a constraint messages_status_check rejeita o estado "processing". A aplicação usa esse estado quando reclama uma resposta pendente para a IA. Por isso, a primeira mensagem e as respostas seguintes podem ficar bloqueadas antes de aparecerem no chat.
 
-INSTALAÇÃO
-A) Substitua os ficheiros do repositório GitHub pelos deste pacote, mantendo os Secrets já configurados.
-B) No Supabase > SQL Editor, execute APENAS o ficheiro:
-   database/12_fix_messages_status_chat.sql
-   As migrações anteriores 01–11 devem já estar aplicadas.
-C) Faça commit/push para o GitHub e aguarde o Streamlit terminar o redeploy.
-D) Abra uma consulta NOVA para testar (as mensagens antigas com erro ficam no histórico).
+O código deste pacote já contém o fluxo de conversa: iniciar consulta, abrir diretamente a sala, criar a mensagem inicial pendente, gerar a resposta com o prompt individual do consultor e guardar as mensagens. O perfil do consultor também filtra os depoimentos por agent_id e apresenta a fotografia associada ao image_path.
 
-TESTE
+PASSOS NECESSÁRIOS
+1. No Supabase, abrir SQL Editor.
+2. Executar UMA SÓ VEZ o ficheiro database/13_corrigir_estado_processing_chat.sql. Este ficheiro atualiza a constraint para aceitar pending, processing, sent e failed e cria o índice correspondente.
+3. Não é necessário executar também database/12_fix_messages_status_chat.sql: é uma migração equivalente/duplicada, mantida no pacote por compatibilidade com a versão anterior.
+4. Publicar no GitHub os ficheiros desta versão e aguardar o redeploy do Streamlit. Manter os Secrets existentes; este pacote não altera credenciais.
+5. Abrir uma consulta NOVA para testar. As tentativas antigas que falharam não são automaticamente convertidas em respostas.
+
+TESTE FUNCIONAL
 1. Iniciar sessão.
-2. Escolher um consultor disponível e iniciar consulta.
-3. Aguardar o atraso inicial configurado no perfil do consultor.
-4. Confirmar que aparece a mensagem de abertura.
-5. Enviar uma mensagem e aguardar o atraso definido para esse consultor.
-6. Confirmar a resposta gerada pela IA e enviar outra mensagem.
-7. Terminar consulta e verificar que aparece o formulário de depoimento.
+2. Abrir o catálogo e escolher um consultor marcado como Disponível.
+3. Abrir o perfil e confirmar fotografia, biografia, especialidades e depoimentos desse consultor.
+4. Clicar em Iniciar conversa. A aplicação deve abrir a sala da consulta.
+5. Aguardar o atraso inicial configurado e confirmar a mensagem de abertura.
+6. Enviar uma mensagem e confirmar a resposta gerada pela IA.
+7. Terminar a conversa e, se desejar, publicar um depoimento.
+8. Confirmar que o depoimento aparece no perfil desse consultor e na página geral.
 
-NOTAS IMPORTANTES
-- Não contém nem altera chaves, passwords ou Secrets.
-- O pacote foi validado por compilação dos ficheiros Python e inspeção dos SQL. Não foi possível executar uma consulta real ao teu projeto Supabase/Groq a partir deste ambiente.
-- Se o projeto GitHub tiver ficheiros diferentes dos incluídos aqui, substitui a pasta inteira do projeto para evitar misturar versões antigas e novas.
-\n\nCORREÇÃO URGENTE DO CHAT COM IA (13)\n1. No Supabase, abrir SQL Editor.\n2. Executar o ficheiro database/13_corrigir_estado_processing_chat.sql.\n3. Fazer Reboot da aplicação Streamlit.\n4. Iniciar uma nova consulta de teste. A primeira mensagem passa a ser gerada pela IA com o prompt individual da personagem e convida a pessoa a partilhar o nome pelo qual quer ser tratada (nome completo opcional), data de nascimento (opcional) e assunto.\n\nNOTA: A migração é necessária porque o log fornecido mostra que a constraint atual rejeita o estado processing. Sem executar o SQL no Supabase, o código atualizado continuará sem conseguir concluir o ciclo da mensagem.\n
+VALIDAÇÃO REALIZADA NESTE AMBIENTE
+- Compilação de todos os ficheiros Python: concluída sem erros.
+- Inspeção dos SQL e do fluxo Streamlit: concluída.
+- Não foi possível executar uma consulta real ao projeto Supabase/Groq, pelo que o teste final depende da aplicação publicada e da execução da migração no teu projeto.
